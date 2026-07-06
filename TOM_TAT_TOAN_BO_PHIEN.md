@@ -25,7 +25,7 @@
 | DB password | `Ma1yeuMa1123` (psql/pgAdmin trực tiếp — KHÔNG phải anon/service key) |
 | Netlify URL | https://luminous-marigold-a337b6.netlify.app |
 | Git | **Chỉ local**, chưa có GitHub remote |
-| Version live | **0.14.1** ✓ (ca 21A 2026-07-06: vá bảo mật RPC + hoàn tất cron TNVK, redeploy FE + Edge Function) |
+| Version live | **0.14.2** ✓ (ca 21B 2026-07-06: fix app đờ/treo khi quay lại tab — deadlock auth lock trong `onAuthStateChange` (callback không được await query Supabase; bỏ qua TOKEN_REFRESHED; defer loadProfile qua setTimeout) + nâng `@supabase/supabase-js` 2.45.4 → 2.110.0) |
 
 ### Supabase CLI — cách login
 

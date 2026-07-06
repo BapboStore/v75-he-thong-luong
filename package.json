@@ -1,7 +1,7 @@
 {
   "name": "v75-he-thong-luong",
   "private": true,
-  "version": "0.14.1",
+  "version": "0.14.2",
   "type": "module",
   "description": "Hệ thống Quản lý Tiền lương V75 – Vite + React + TS + Supabase + Netlify",
   "scripts": {
@@ -13,7 +13,7 @@
     "seed:users": "node --env-file=.env supabase/scripts/seed-users.mjs"
   },
   "dependencies": {
-    "@supabase/supabase-js": "^2.45.4",
+    "@supabase/supabase-js": "^2.110.0",
     "class-variance-authority": "^0.7.0",
     "clsx": "^2.1.1",
     "html2canvas": "^1.4.1",

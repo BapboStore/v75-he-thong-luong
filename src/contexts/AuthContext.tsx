@@ -245,7 +245,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     })()
 
-    const { data: sub } = supabase.auth.onAuthStateChange(async (event, s) => {
+    // CẢNH BÁO (v0.14.2): callback onAuthStateChange được auth client gọi TRONG
+    // lúc đang giữ lock nội bộ (đặc biệt khi TOKEN_REFRESHED lúc quay lại tab
+    // sau thời gian idle). Nếu await truy vấn Supabase trực tiếp ở đây, truy vấn
+    // sẽ chờ lấy token → chờ chính lock đó → DEADLOCK làm app đờ vĩnh viễn.
+    // → Callback phải đồng bộ; mọi lệnh gọi Supabase defer qua setTimeout(0).
+    const { data: sub } = supabase.auth.onAuthStateChange((event, s) => {
       setSession(s)
       // Khi đổi mật khẩu, supabase-js phát event USER_UPDATED ngay sau auth.updateUser.
       // Nếu reload profile ở đây sẽ đua với update users.must_change_password trong
@@ -256,8 +261,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // supabase-js phát INITIAL_SESSION khi mount/F5. Main path useEffect đã xử lý
       // rồi → bỏ qua để tránh 2 lần loadProfile đồng thời.
       if (event === 'INITIAL_SESSION') return
+      // TOKEN_REFRESHED chỉ là gia hạn token định kỳ (~55'/lần) — hồ sơ user
+      // không đổi, không cần query DB lại.
+      if (event === 'TOKEN_REFRESHED') return
       if (s?.user) {
-        await loadProfile(s.user.id)
+        const uid = s.user.id
+        setTimeout(() => { void loadProfile(uid) }, 0)
       } else {
         setProfile(null)
         writeCachedProfile(null)
