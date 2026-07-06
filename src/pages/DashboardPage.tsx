@@ -13,7 +13,7 @@ const AUTO_REFRESH_MS = 5 * 60 * 1000 // 5 phút
 function fmtMoney(v: number): string {
   if (v >= 1_000_000_000) return (v / 1_000_000_000).toFixed(1) + ' tỷ'
   if (v >= 1_000_000)     return (v / 1_000_000).toFixed(1) + ' tr'
-  return v.toLocaleString('vi-VN') + ' đ'
+  return v.toLocaleString('vi-VN') + ' ₫'
 }
 
 interface KpiCardProps {
@@ -147,7 +147,7 @@ export default function DashboardPage() {
             icon={<Wallet className="h-4 w-4 text-green-500" />}
             label={`Thực lĩnh tháng ${kpi?.currentMonth ?? '—'}`}
             value={kpi ? fmtMoney(kpi.tongThucLinhThang) : '—'}
-            sub={kpi && kpi.tongThucLinhThang > 0 ? kpi.tongThucLinhThang.toLocaleString('vi-VN') + ' đ' : 'Chưa có bảng lương duyệt'}
+            sub={kpi && kpi.tongThucLinhThang > 0 ? kpi.tongThucLinhThang.toLocaleString('vi-VN') + ' ₫' : 'Chưa có bảng lương duyệt'}
             loading={kpiLoading && !kpi}
             highlight
           />

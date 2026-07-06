@@ -51,7 +51,7 @@ function monthOptions(): string[] {
 }
 
 function fmtMoney(v: number): string {
-  return v.toLocaleString('vi-VN') + ' đ'
+  return v.toLocaleString('vi-VN') + ' ₫'
 }
 
 function fmtMoneyShort(v: number): string {

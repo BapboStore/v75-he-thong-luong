@@ -102,6 +102,8 @@ serve(async (req: Request) => {
     const SUPABASE_URL = Deno.env.get('SUPABASE_URL')
     // @ts-expect-error Deno global
     const SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
+    // @ts-expect-error Deno global
+    const ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY')
 
     if (!SUPABASE_URL || !SERVICE_ROLE_KEY) {
       return json({ ok: false, error: 'Thiếu env SUPABASE_URL hoặc SUPABASE_SERVICE_ROLE_KEY.' }, 500)
@@ -166,6 +168,27 @@ serve(async (req: Request) => {
 
     // ---------- action = reset ----------
     if (body.action === 'reset') {
+      // BẢO MẬT: reset xoá bộ đếm khoá → chỉ cho phép khi request được xác
+      // thực đúng là chính user đó (JWT sau khi login thành công) hoặc là
+      // system call bằng service_role. Nếu không, kẻ tấn công chỉ cần biết
+      // CCCD là bypass được cơ chế chống brute-force.
+      const authHeader = req.headers.get('Authorization') || ''
+      const bearer = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : ''
+      let authorized = false
+      if (bearer && bearer === SERVICE_ROLE_KEY) {
+        authorized = true
+      } else if (bearer && ANON_KEY) {
+        const callerClient = createClient(SUPABASE_URL, ANON_KEY, {
+          global: { headers: { Authorization: authHeader } },
+          auth: { persistSession: false, autoRefreshToken: false },
+        })
+        const { data: caller } = await callerClient.auth.getUser()
+        if (caller?.user?.id === u.id) authorized = true
+      }
+      if (!authorized) {
+        return json({ ok: false, error: 'Reset yêu cầu xác thực (JWT của chính tài khoản).' }, 401)
+      }
+
       const { error: rErr } = await admin
         .from('users')
         .update({

@@ -176,7 +176,10 @@ export async function createSalaryConfig(c: Omit<SalaryConfig, 'id' | 'created_a
 export async function getActiveSalaryConfig(monthYear: string): Promise<SalaryConfig | null> {
   // monthYear: 'YYYY-MM'
   const [y, m] = monthYear.split('-').map(Number)
-  const lastDay = new Date(y, m, 0).toISOString().slice(0, 10)
+  // Ngày cuối tháng. KHÔNG dùng toISOString() vì nó quy về UTC → ở giờ VN
+  // (UTC+7) sẽ bị lùi 1 ngày, làm sót config có effective_date đúng ngày cuối tháng.
+  const lastDayNum = new Date(y, m, 0).getDate()
+  const lastDay = `${monthYear}-${String(lastDayNum).padStart(2, '0')}`
   const { data, error } = await supabase
     .from('salary_config')
     .select('*')
