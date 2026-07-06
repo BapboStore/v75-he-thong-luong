@@ -1,6 +1,6 @@
 # V75 Hệ thống lương — Tóm tắt toàn bộ phiên làm việc
 
-> **Cập nhật lần cuối: Ca 20A+B (chốt) — 2026-06-21**
+> **Cập nhật lần cuối: Ca 21A — 2026-07-06**
 > Đọc TOÀN BỘ mục I + II trước khi bắt đầu ca mới. Không cần đọc phần lịch sử phiên cũ.
 
 ---
@@ -25,7 +25,7 @@
 | DB password | `Ma1yeuMa1123` (psql/pgAdmin trực tiếp — KHÔNG phải anon/service key) |
 | Netlify URL | https://luminous-marigold-a337b6.netlify.app |
 | Git | **Chỉ local**, chưa có GitHub remote |
-| Version live | **0.14.1** ✓ deployed ca 20A+B (2026-06-21) |
+| Version live | **0.14.1** ✓ (ca 21A 2026-07-06: vá bảo mật RPC + hoàn tất cron TNVK, redeploy FE + Edge Function) |
 
 ### Supabase CLI — cách login
 
@@ -51,11 +51,19 @@ Supabase CLI phải dùng **Personal Access Token** (không dùng browser vì Ed
 | 004 salary_records_constraints | ✓ Applied |
 | 005 audit_triggers | ✓ Applied |
 | 006 audit_optimize | ✓ Applied |
-| 007 log_cleanup_cron | ✓ Applied — pg_cron `v75_cleanup_activity_logs` chạy 03:15 UTC/ngày |
-| 008 tnvk_promotion_cron | ✓ Applied — cron `v75_monthly_tnvk_promotion` chạy 00:30 ngày 1/tháng |
+| 007 log_cleanup_cron | ✓ pg_cron đã enable (extension có sẵn). Lịch job dọn log: chưa xác minh — kiểm tra `SELECT * FROM cron.job` nếu cần |
+| 008 tnvk_promotion_cron | ⚠ **KHÔNG áp trên DB này** — phát hiện ca 21A: `check_upcoming_promotions` + `recalc_tnvk_for_top_grade` từng thiếu (trang Nâng bậc/Dashboard KPI lỗi). Đã khôi phục **an toàn** qua 013 + 014 |
 | 009 escalated_lockout | ✓ Applied ca 17A — cột `lockout_count` trong bảng `users` |
-| 010 cron_email_alert | ⏳ Tuỳ chọn — cần DBA setup GUC `app.service_role_key` trước khi apply |
-| 011 salary_trend_rpc | ✓ Applied ca 19A — RPC `get_salary_trend(p_months)` GROUP BY server-side |
+| 010 cron_email_alert | ⚠ **KHÔNG áp trên DB này** — bản pg_net gửi email đã gộp vào 014. Muốn bật email: DBA set GUC `app.service_role_key` (không commit key) |
+| 011 salary_trend_rpc | ✓ Applied ca 19A — RPC `get_salary_trend(p_months)` |
+| 012 rpc_role_guards | ✓ Applied ca 21A — guard role `check_upcoming_promotions`/`get_salary_trend` (chặn anon+user), audit UPDATE `users`, trigger chặn sửa chấm công `locked` |
+| 013 rpc_guard_fix | ✓ Applied ca 21A — chặn anon triệt để (`REVOKE ... FROM anon`) + fix lỗi kiểu `get_salary_trend` (varchar→text) |
+| 014 tnvk_cron_secure | ✓ Applied ca 21A — `recalc_tnvk` (chỉ service_role) + `run_monthly_tnvk_promotion_job` (pg_net) + lịch cron `v75_monthly_tnvk_promotion` |
+| 015 recalc_revoke_anon | ✓ Applied ca 21A — revoke `recalc_tnvk` khỏi `anon` (Supabase default privileges cấp trực tiếp cho anon) |
+
+> **Lịch sử migration CLI:** trước ca 21A remote history RỖNG (001–011 áp thủ công qua SQL Editor, không track). Ca 21A đã `supabase migration repair --status applied 001..011` rồi `db push` 012–015 → nay `supabase migration list` khớp local↔remote.
+>
+> **⚠ Cảnh báo phân quyền RPC:** mọi function `SECURITY DEFINER` mới trong `public` bị Supabase default-privileges cấp EXECUTE **trực tiếp cho `anon` + `authenticated`**. Phải `REVOKE ... FROM anon, authenticated, PUBLIC` tường minh (không chỉ PUBLIC) rồi GRANT lại cho đúng role.
 
 ### Edge Functions (Supabase)
 
@@ -186,7 +194,8 @@ CLAUDE.md                     Thông tin nhạy cảm + quy trình (gitignore)
 | 20A | Mobile responsive: sidebar hamburger + bảng scroll ngang | ~72% | ✓ XONG |
 | 20B | Phân trang PromotionsPage + Export PDF báo cáo tổng hợp | ~70% | ✓ XONG |
 | 20B+ | Xoá NV/bảng lương/chấm công (hard delete) · Mở chốt chấm công | ~85% | ✓ XONG |
-| 21A | Nhập dữ liệu TCHC T6-2026: tạo 6 NV mới + update lương (cần CCCD) | — | ⏳ |
+| 21A | Rà soát toàn bộ mã nguồn + vá bảo mật RPC (012–015) + fix UTC config lương + siết reset lockout + deploy đủ 3 bước (DB/Edge/FE) + commit | ~80% | ✓ XONG |
+| 21B | Nhập dữ liệu TCHC T6-2026: tạo 6 NV mới + update lương (cần CCCD) | — | ⏳ |
 
 ---
 
@@ -212,3 +221,4 @@ CLAUDE.md                     Thông tin nhạy cảm + quy trình (gitignore)
 | **0.13.1** | Dashboard KPI cards (4 chỉ số) + skeleton loader + auto-refresh 5 phút | ✓ |
 | **0.14.0** | Mobile sidebar hamburger · Phân trang PromotionsPage · Export PDF báo cáo | ✓ |
 | **0.14.1** | Xoá nhân viên hard-delete · Xoá bảng lương/chấm công · Mở chốt chấm công | ✓ Live |
+| **0.14.1** (hardening 21A) | Guard phân quyền RPC (chặn anon/user thường) · audit UPDATE users · trigger khoá chấm công locked · fix UTC config lương · siết reset lockout · khôi phục cron TNVK (008/010 thiếu) · fix kiểu get_salary_trend | ✓ Live |
