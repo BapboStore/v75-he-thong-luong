@@ -209,7 +209,8 @@ function PayslipDetail({ r }: { r: SalaryRecord }) {
           <Row label="Lương không chịu thuế" value={fmtVND(N(r.tien_luong_kct))} />
           <Row label="Tiền ăn trưa" value={fmtVND(N(r.an_trua))} />
           <Row label="Phụ cấp xăng xe" value={fmtVND(N(r.xang_xe))} />
-          <Row label="Phụ cấp điện thoại" value={fmtVND(N(r.dien_thoai))} />
+          <Row label="Khoán điện thoại" value={fmtVND(N(r.dien_thoai))} />
+          <Row label="Khoán công tác phí" value={fmtVND(N(r.cong_tac_phi))} />
           <Row label="Tổng không chịu thuế" value={fmtVND(N(r.tong_khong_ct))} bold />
         </CardContent>
       </Card>

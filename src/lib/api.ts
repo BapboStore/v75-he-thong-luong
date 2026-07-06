@@ -220,6 +220,18 @@ export async function createSalaryConfig(c: Omit<SalaryConfig, 'id' | 'created_a
   return data as SalaryConfig
 }
 
+/** v0.17.0 — Sửa một bản cấu hình (admin_he_thong). Audit do trigger ghi. */
+export async function updateSalaryConfig(id: string, patch: Partial<SalaryConfig>): Promise<SalaryConfig> {
+  const { data, error } = await supabase
+    .from('salary_config')
+    .update(patch)
+    .eq('id', id)
+    .select()
+    .single()
+  if (error) throw error
+  return data as SalaryConfig
+}
+
 /** Lấy cấu hình áp dụng cho một tháng (effective_date <= cuối tháng đó) */
 export async function getActiveSalaryConfig(monthYear: string): Promise<SalaryConfig | null> {
   // monthYear: 'YYYY-MM'

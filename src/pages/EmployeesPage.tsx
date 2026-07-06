@@ -44,6 +44,8 @@ interface FormState {
   he_so_pccv: number | ''
   he_so_pctn: number | ''
   so_nguoi_phu_thuoc: number | ''
+  khoan_dien_thoai: number | ''
+  khoan_cong_tac_phi: number | ''
   so_tai_khoan: string
   ten_ngan_hang: string
   ngay_vao_lam: string
@@ -55,6 +57,7 @@ const EMPTY: FormState = {
   cccd: '', ho_ten: '', ngay_sinh: '', gioi_tinh: '', so_dien_thoai: '', email: '',
   dia_chi: '', department_id: '', chuc_vu: '', ngach_code: '', bac: '', ngay_huong_bac: '',
   tnvk_percent: '', he_so_pccv: '', he_so_pctn: '', so_nguoi_phu_thuoc: '',
+  khoan_dien_thoai: '', khoan_cong_tac_phi: '',
   so_tai_khoan: '', ten_ngan_hang: '', ngay_vao_lam: '',
   status: 'dang_lam_viec', ghi_chu: '',
 }
@@ -148,6 +151,8 @@ export default function EmployeesPage() {
       he_so_pccv: e.he_so_pccv ?? '',
       he_so_pctn: e.he_so_pctn ?? '',
       so_nguoi_phu_thuoc: e.so_nguoi_phu_thuoc ?? '',
+      khoan_dien_thoai: e.khoan_dien_thoai ?? '',
+      khoan_cong_tac_phi: e.khoan_cong_tac_phi ?? '',
       so_tai_khoan: e.so_tai_khoan ?? '',
       ten_ngan_hang: e.ten_ngan_hang ?? '',
       ngay_vao_lam: e.ngay_vao_lam ?? '',
@@ -199,6 +204,8 @@ export default function EmployeesPage() {
         he_so_pccv: num(form.he_so_pccv),
         he_so_pctn: num(form.he_so_pctn),
         so_nguoi_phu_thuoc: num(form.so_nguoi_phu_thuoc),
+        khoan_dien_thoai: num(form.khoan_dien_thoai),
+        khoan_cong_tac_phi: num(form.khoan_cong_tac_phi),
         so_tai_khoan: form.so_tai_khoan || null,
         ten_ngan_hang: form.ten_ngan_hang || null,
         ngay_vao_lam: form.ngay_vao_lam || null,
@@ -474,6 +481,16 @@ export default function EmployeesPage() {
                 <Label htmlFor="so_nguoi_phu_thuoc">Số người phụ thuộc</Label>
                 <Input id="so_nguoi_phu_thuoc" type="number" min={0} value={form.so_nguoi_phu_thuoc}
                   onChange={e => setForm({ ...form, so_nguoi_phu_thuoc: e.target.value === '' ? '' : Number(e.target.value) })} />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="khoan_dien_thoai">Khoán điện thoại/tháng (KCT)</Label>
+                <Input id="khoan_dien_thoai" type="number" min={0} step="1000" value={form.khoan_dien_thoai}
+                  onChange={e => setForm({ ...form, khoan_dien_thoai: e.target.value === '' ? '' : Number(e.target.value) })} />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="khoan_cong_tac_phi">Khoán công tác phí/tháng (KCT)</Label>
+                <Input id="khoan_cong_tac_phi" type="number" min={0} step="1000" value={form.khoan_cong_tac_phi}
+                  onChange={e => setForm({ ...form, khoan_cong_tac_phi: e.target.value === '' ? '' : Number(e.target.value) })} />
               </div>
               <div className="space-y-2">
                 <Label htmlFor="so_tai_khoan">Số tài khoản</Label>

@@ -65,7 +65,10 @@ export interface PayrollAdjustments {
   truy_thu?: number
   truy_linh?: number
   xang_xe?: number
+  /** Bỏ trống (undefined) = lấy theo mức khoán điện thoại trong hồ sơ NV. */
   dien_thoai?: number
+  /** Bỏ trống (undefined) = lấy theo mức khoán công tác phí trong hồ sơ NV. */
+  cong_tac_phi?: number
   /** Số ngày được tính ăn trưa. Mặc định: tổng công thực tế từ chấm công. */
   so_ngay_an_trua?: number
   /**
@@ -103,6 +106,7 @@ export interface PayrollRecord {
   an_trua: number
   xang_xe: number
   dien_thoai: number
+  cong_tac_phi: number
   tong_khong_ct: number
   // BH & thuế
   co_so_trich: number
@@ -384,9 +388,17 @@ export function computePayroll(input: ComputePayrollInput): PayrollRecord {
   const ngayAnTruaThucTe = adj.so_ngay_an_trua ?? congThucTe(att)
   const an_trua_raw = Math.min(ngayAnTruaThucTe * donGiaAnTrua, anTruaMax)
 
-  // 5. Phụ cấp khác (xăng xe, điện thoại) — không chịu thuế
+  // 5. Phụ cấp khác — không chịu thuế.
+  //    Điện thoại + công tác phí (v0.17.0): mặc định lấy theo mức KHOÁN trong
+  //    hồ sơ NV (tự áp dụng các tháng kế tiếp); admin nhập điều chỉnh tháng
+  //    nào thì tháng đó dùng giá trị điều chỉnh (kể cả 0).
   const xang_xe_raw = N(adj.xang_xe)
-  const dien_thoai_raw = N(adj.dien_thoai)
+  const dien_thoai_raw = adj.dien_thoai !== undefined
+    ? N(adj.dien_thoai)
+    : N(employee.khoan_dien_thoai)
+  const cong_tac_phi_raw = adj.cong_tac_phi !== undefined
+    ? N(adj.cong_tac_phi)
+    : N(employee.khoan_cong_tac_phi)
   const thuong_raw = N(adj.thuong)
 
   // 6. BHXH/BHYT/BHTN/CĐP — cơ sở trích = LCB tháng + PCCV + PCTN
@@ -398,7 +410,7 @@ export function computePayroll(input: ComputePayrollInput): PayrollRecord {
   // 7. Tổng chịu thuế / không chịu thuế
   const tong_chiu_thue_raw = tien_pccv_pctn_raw + tien_luong_ct_raw + thuong_raw
   const tong_khong_ct_raw =
-    tien_luong_kct_raw + an_trua_raw + xang_xe_raw + dien_thoai_raw
+    tien_luong_kct_raw + an_trua_raw + xang_xe_raw + dien_thoai_raw + cong_tac_phi_raw
 
   // 8. Thuế TNCN (lũy tiến trên thu nhập tính thuế)
   const giam_tru = giamTruBT + giamTruPT * (employee.so_nguoi_phu_thuoc ?? 0)
@@ -438,6 +450,7 @@ export function computePayroll(input: ComputePayrollInput): PayrollRecord {
     an_trua: r(an_trua_raw),
     xang_xe: r(xang_xe_raw),
     dien_thoai: r(dien_thoai_raw),
+    cong_tac_phi: r(cong_tac_phi_raw),
     tong_khong_ct: r(tong_khong_ct_raw),
     co_so_trich: r(co_so_trich_raw),
     trich_nld: r(trich_nld_raw),

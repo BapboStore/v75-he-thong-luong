@@ -91,6 +91,7 @@ interface ExcelRow {
   'Ăn trưa': number
   'Xăng xe': number
   'Điện thoại': number
+  'Công tác phí': number
   'Tổng KCT': number
   'BH NLĐ': number
   CĐP: number
@@ -148,6 +149,7 @@ export function exportSalaryToExcel({ records, department, monthYear }: ExportSa
     'Ăn trưa': num(r.an_trua),
     'Xăng xe': num(r.xang_xe),
     'Điện thoại': num(r.dien_thoai),
+    'Công tác phí': num(r.cong_tac_phi),
     'Tổng KCT': num(r.tong_khong_ct),
     'BH NLĐ': num(r.trich_nld),
     CĐP: num(r.cdp),
@@ -163,7 +165,7 @@ export function exportSalaryToExcel({ records, department, monthYear }: ExportSa
   // Tổng cộng — chỉ cộng dồn các cột số tiền (không cộng hệ số / lương cơ sở)
   const numericKeys: (keyof ExcelRow)[] = [
     'PCCV+PCTN', 'Lương chịu thuế', 'Thưởng', 'Tổng chịu thuế',
-    'Lương KCT', 'Ăn trưa', 'Xăng xe', 'Điện thoại', 'Tổng KCT',
+    'Lương KCT', 'Ăn trưa', 'Xăng xe', 'Điện thoại', 'Công tác phí', 'Tổng KCT',
     'BH NLĐ', 'CĐP', 'Thuế TNCN', 'Truy lĩnh', 'Truy thu', 'Thực lĩnh',
   ]
   const totals: Record<string, number> = {}
@@ -194,6 +196,7 @@ export function exportSalaryToExcel({ records, department, monthYear }: ExportSa
     'Ăn trưa': totals['Ăn trưa'] ?? 0,
     'Xăng xe': totals['Xăng xe'] ?? 0,
     'Điện thoại': totals['Điện thoại'] ?? 0,
+    'Công tác phí': totals['Công tác phí'] ?? 0,
     'Tổng KCT': totals['Tổng KCT'] ?? 0,
     'BH NLĐ': totals['BH NLĐ'] ?? 0,
     CĐP: totals['CĐP'] ?? 0,

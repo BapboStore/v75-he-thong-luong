@@ -35,6 +35,8 @@ export const IMPORT_HEADERS = [
   'Hệ số PCCV',
   'Hệ số PCTN',
   'Số người phụ thuộc',
+  'Khoán điện thoại',
+  'Khoán công tác phí',
   'Số tài khoản',
   'Ngân hàng',
   'Ngày vào làm',
@@ -135,12 +137,12 @@ export function downloadEmployeeImportTemplate(grades: SalaryGrade[], department
     '012345678901', 'Nguyễn Văn A', '15/03/1990', 'Nam', '0912345678',
     'vana@example.com', 'Hà Nội', departments[0]?.code ?? 'VP', 'Nhân viên',
     grades[0]?.ngach_code ?? '', grades[0]?.bac ?? 1, '01/01/2024',
-    0, 0, 0, 0, '0011002233445', 'Vietcombank', '01/06/2020',
+    0, 0, 0, 0, 200000, 500000, '0011002233445', 'Vietcombank', '01/06/2020',
     'Đang làm việc', '',
   ]
   const ws = XLSX.utils.aoa_to_sheet([[...IMPORT_HEADERS], example])
   // CCCD + Số TK để định dạng Text tránh Excel cắt số 0 đầu
-  for (const addr of ['A2', 'Q2']) {
+  for (const addr of ['A2', 'S2']) {
     const cell = ws[addr]
     if (cell) { cell.t = 's'; cell.v = String(cell.v) }
   }
@@ -217,6 +219,7 @@ export function parseEmployeeImportFile(
     const [
       cCccd, cHoTen, cNgaySinh, cGioiTinh, cSdt, cEmail, cDiaChi, cDeptCode,
       cChucVu, cNgach, cBac, cNgayHuongBac, cTnvk, cPccv, cPctn, cPhuThuoc,
+      cKhoanDt, cKhoanCtp,
       cSoTk, cNganHang, cNgayVaoLam, cStatus, cGhiChu,
     ] = [...raw, ...Array(IMPORT_HEADERS.length).fill('')].slice(0, IMPORT_HEADERS.length)
 
@@ -283,6 +286,8 @@ export function parseEmployeeImportFile(
       ['Hệ số PCCV', cPccv, 'he_so_pccv'],
       ['Hệ số PCTN', cPctn, 'he_so_pctn'],
       ['Số người phụ thuộc', cPhuThuoc, 'so_nguoi_phu_thuoc'],
+      ['Khoán điện thoại', cKhoanDt, 'khoan_dien_thoai'],
+      ['Khoán công tác phí', cKhoanCtp, 'khoan_cong_tac_phi'],
     ] as const) {
       const parsed = parseNumCell(cell)
       if (parsed === 'invalid') errors.push(`${label} phải là số.`)
@@ -314,6 +319,8 @@ export function parseEmployeeImportFile(
       he_so_pccv: nums.he_so_pccv ?? 0,
       he_so_pctn: nums.he_so_pctn ?? 0,
       so_nguoi_phu_thuoc: nums.so_nguoi_phu_thuoc ?? 0,
+      khoan_dien_thoai: nums.khoan_dien_thoai ?? 0,
+      khoan_cong_tac_phi: nums.khoan_cong_tac_phi ?? 0,
       so_tai_khoan: str(cSoTk) || null,
       ten_ngan_hang: str(cNganHang) || null,
       ngay_vao_lam: dates.ngay_vao_lam ?? null,

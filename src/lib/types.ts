@@ -118,6 +118,10 @@ export interface EmployeeFull extends Employee {
   he_so_pccv: number
   he_so_pctn: number
   so_nguoi_phu_thuoc: number
+  /** Khoán điện thoại/tháng (KCT) — v0.17.0: tự áp dụng các tháng kế tiếp tới khi đổi. */
+  khoan_dien_thoai: number
+  /** Khoán công tác phí/tháng (KCT) — v0.17.0: tự áp dụng các tháng kế tiếp tới khi đổi. */
+  khoan_cong_tac_phi: number
   so_tai_khoan: string | null
   ten_ngan_hang: string | null
   ngay_vao_lam: string | null
@@ -222,6 +226,7 @@ export interface SalaryRecord {
   an_trua: number | null
   xang_xe: number | null
   dien_thoai: number | null
+  cong_tac_phi: number | null
   tong_khong_ct: number | null
   // BH & thuế
   co_so_trich: number | null

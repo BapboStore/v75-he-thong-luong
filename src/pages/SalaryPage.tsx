@@ -657,8 +657,23 @@ function AdjustmentDialog({ emp, value, onClose, onSave, preview }: AdjDialogPro
             <Input type="number" min={0} value={N('xang_xe')} onChange={e => set('xang_xe', Number(e.target.value || 0))} />
           </div>
           <div className="space-y-2">
-            <Label>Phụ cấp điện thoại (KCT)</Label>
-            <Input type="number" min={0} value={N('dien_thoai')} onChange={e => set('dien_thoai', Number(e.target.value || 0))} />
+            <Label>Khoán điện thoại (KCT)</Label>
+            {/* v0.17.0: mặc định theo mức khoán hồ sơ NV; sửa ở đây chỉ áp cho tháng này */}
+            <Input type="number" min={0}
+              value={v.dien_thoai ?? Number(emp.khoan_dien_thoai ?? 0)}
+              onChange={e => set('dien_thoai', Number(e.target.value || 0))} />
+            <p className="text-[11px] text-muted-foreground">
+              Khoán hồ sơ: {Number(emp.khoan_dien_thoai ?? 0).toLocaleString('vi-VN')} đ — sửa tại đây chỉ áp dụng tháng này.
+            </p>
+          </div>
+          <div className="space-y-2">
+            <Label>Khoán công tác phí (KCT)</Label>
+            <Input type="number" min={0}
+              value={v.cong_tac_phi ?? Number(emp.khoan_cong_tac_phi ?? 0)}
+              onChange={e => set('cong_tac_phi', Number(e.target.value || 0))} />
+            <p className="text-[11px] text-muted-foreground">
+              Khoán hồ sơ: {Number(emp.khoan_cong_tac_phi ?? 0).toLocaleString('vi-VN')} đ — sửa tại đây chỉ áp dụng tháng này.
+            </p>
           </div>
           <div className="space-y-2">
             <Label>Số ngày tính ăn trưa</Label>

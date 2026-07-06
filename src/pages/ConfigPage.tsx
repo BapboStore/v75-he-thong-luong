@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Calculator, Plus, Settings } from 'lucide-react'
+import { Calculator, Pencil, Plus, Settings } from 'lucide-react'
 import { TableRowSkeleton } from '@/components/ui/skeleton'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -13,7 +13,7 @@ import { Badge } from '@/components/ui/badge'
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from '@/components/ui/dialog'
-import { createSalaryConfig, listSalaryConfigs } from '@/lib/api'
+import { createSalaryConfig, listSalaryConfigs, updateSalaryConfig } from '@/lib/api'
 import { useAuth } from '@/contexts/AuthContext'
 import { fmtVND, formatDateTime } from '@/lib/utils'
 import type { SalaryConfig } from '@/lib/types'
@@ -60,6 +60,8 @@ export default function ConfigPage() {
   const [openForm, setOpenForm] = useState(false)
   const [form, setForm] = useState<FormState>(DEFAULT_FORM)
   const [submitting, setSubmitting] = useState(false)
+  /** v0.17.0: id bản cấu hình đang sửa; null = tạo bản mới. */
+  const [editId, setEditId] = useState<string | null>(null)
 
   const reload = async () => {
     setLoading(true); setError(null)
@@ -96,29 +98,68 @@ export default function ConfigPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  const onAdd = () => { setEditId(null); setOpenForm(true) }
+
+  /** v0.17.0: sửa trực tiếp một bản cấu hình (audit trigger vẫn ghi lịch sử). */
+  const onEdit = (c: SalaryConfig) => {
+    setEditId(c.id)
+    setForm({
+      effective_date: c.effective_date,
+      luong_co_so: Number(c.luong_co_so),
+      tien_an_trua_max: Number(c.tien_an_trua_max),
+      giam_tru_ban_than: Number(c.giam_tru_ban_than),
+      giam_tru_phu_thuoc: Number(c.giam_tru_phu_thuoc),
+      ty_le_bh_nld: Number(c.ty_le_bh_nld),
+      ty_le_bh_dv: Number(c.ty_le_bh_dv),
+      ty_le_cong_doan_phi: Number(c.ty_le_cong_doan_phi),
+      so_ngay_cong_chuan: c.so_ngay_cong_chuan,
+      he_so_lam_dem: Number(c.he_so_lam_dem),
+      don_gia_km_lai_xe: Number(c.don_gia_km_lai_xe),
+      don_gia_an_trua_ngay: Number(c.don_gia_an_trua_ngay),
+      note: c.note ?? '',
+    })
+    setOpenForm(true)
+  }
+
   const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setSubmitting(true); setError(null)
     try {
       if (!form.effective_date) throw new Error('Ngày hiệu lực là bắt buộc.')
-      // Cảnh báo nếu effective_date trùng version cũ
-      if (items.some(c => c.effective_date === form.effective_date)) {
-        if (!confirm('Đã có bản cấu hình cùng ngày hiệu lực. Vẫn thêm bản mới?')) {
+      // Cảnh báo nếu effective_date trùng version khác (bỏ qua chính bản đang sửa)
+      if (items.some(c => c.effective_date === form.effective_date && c.id !== editId)) {
+        if (!confirm('Đã có bản cấu hình khác cùng ngày hiệu lực. Vẫn lưu?')) {
           setSubmitting(false); return
         }
       }
-      await createSalaryConfig({
-        ...form,
-        note: form.note || null,
-        created_by: profile?.user.id ?? null,
-      })
+      if (editId) {
+        await updateSalaryConfig(editId, { ...form, note: form.note || null })
+      } else {
+        await createSalaryConfig({
+          ...form,
+          note: form.note || null,
+          created_by: profile?.user.id ?? null,
+        })
+      }
       setOpenForm(false)
+      setEditId(null)
       await reload()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Lưu cấu hình thất bại.')
     } finally {
       setSubmitting(false)
     }
+  }
+
+  /** Khoảng hiệu lực của bản cấu hình thứ idx (items đã sắp xếp mới → cũ):
+   *  từ effective_date đến NGÀY TRƯỚC effective_date của bản mới hơn kế tiếp;
+   *  bản mới nhất → "hiện hành". */
+  const effectiveRange = (idx: number): string => {
+    const from = new Date(items[idx].effective_date).toLocaleDateString('vi-VN')
+    if (idx === 0) return `${from} → hiện hành`
+    const next = new Date(items[idx - 1].effective_date)
+    next.setDate(next.getDate() - 1)
+    return `${from} → ${next.toLocaleDateString('vi-VN')}`
   }
 
   return (
@@ -129,11 +170,12 @@ export default function ConfigPage() {
             <Settings className="h-6 w-6 text-primary" /> Cấu hình lương (versioned)
           </h1>
           <p className="text-sm text-muted-foreground">
-            RULE-04: lưu lịch sử mọi lần thay đổi tham số. Version áp dụng = bản có effective_date lớn nhất ≤ tháng tính.
+            RULE-04: mỗi bản có hiệu lực từ ngày lập đến ngày trước khi bản mới ra đời.
+            Tính lương tháng nào dùng bản có hiệu lực trong tháng đó.
           </p>
         </div>
         {canEdit && (
-          <Button onClick={() => setOpenForm(true)}>
+          <Button onClick={onAdd}>
             <Plus className="h-4 w-4 mr-1" /> Thêm bản cấu hình
           </Button>
         )}
@@ -157,18 +199,19 @@ export default function ConfigPage() {
             <TableHead>Đơn giá KM</TableHead>
             <TableHead>Tạo lúc</TableHead>
             <TableHead>Ghi chú</TableHead>
+            {canEdit && <TableHead className="w-14"></TableHead>}
           </TableRow>
         </TableHeader>
         <TableBody>
           {loading ? (
-            <TableRowSkeleton cols={8} rows={4} />
+            <TableRowSkeleton cols={canEdit ? 9 : 8} rows={4} />
           ) : items.length === 0 ? (
-            <TableEmpty colSpan={8} />
+            <TableEmpty colSpan={canEdit ? 9 : 8} />
           ) : items.map((c, idx) => (
             <TableRow key={c.id}>
-              <TableCell className="font-mono text-xs">
-                {c.effective_date}
-                {idx === 0 && <Badge className="ml-2" variant="success">Mới nhất</Badge>}
+              <TableCell className="font-mono text-xs whitespace-nowrap">
+                {effectiveRange(idx)}
+                {idx === 0 && <Badge className="ml-2" variant="success">Hiện hành</Badge>}
               </TableCell>
               <TableCell className="font-mono text-xs">{fmtVND(Number(c.luong_co_so))}</TableCell>
               <TableCell className="font-mono text-xs">{fmtVND(Number(c.tien_an_trua_max))}</TableCell>
@@ -183,6 +226,13 @@ export default function ConfigPage() {
               </TableCell>
               <TableCell className="text-xs">{formatDateTime(c.created_at)}</TableCell>
               <TableCell className="text-xs max-w-xs truncate">{c.note ?? '—'}</TableCell>
+              {canEdit && (
+                <TableCell>
+                  <Button variant="outline" size="sm" onClick={() => onEdit(c)} title="Sửa bản cấu hình">
+                    <Pencil className="h-4 w-4" />
+                  </Button>
+                </TableCell>
+              )}
             </TableRow>
           ))}
         </TableBody>
@@ -192,10 +242,13 @@ export default function ConfigPage() {
         <DialogContent onClose={() => setOpenForm(false)} className="max-w-3xl">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <Calculator className="h-5 w-5 text-primary" /> Thêm bản cấu hình lương
+              <Calculator className="h-5 w-5 text-primary" />
+              {editId ? 'Sửa bản cấu hình lương' : 'Thêm bản cấu hình lương'}
             </DialogTitle>
             <DialogDescription>
-              Tạo bản mới — không sửa bản cũ (audit trail). Hệ thống sẽ áp dụng từ effective_date trở đi.
+              {editId
+                ? 'Sửa trực tiếp bản này — mọi thay đổi đều được ghi vào nhật ký audit. Lưu ý: bảng lương đã tính bằng bản cũ không tự đổi, phải tính lại.'
+                : 'Bản mới áp dụng từ ngày hiệu lực trở đi; bản cũ tự kết thúc vào ngày trước đó.'}
             </DialogDescription>
           </DialogHeader>
 
@@ -273,7 +326,7 @@ export default function ConfigPage() {
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setOpenForm(false)}>Huỷ</Button>
               <Button type="submit" disabled={submitting}>
-                {submitting ? 'Đang lưu...' : 'Tạo bản mới'}
+                {submitting ? 'Đang lưu...' : (editId ? 'Lưu thay đổi' : 'Tạo bản mới')}
               </Button>
             </DialogFooter>
           </form>
