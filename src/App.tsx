@@ -1,53 +1,68 @@
+import { Suspense, lazy } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { AuthProvider } from '@/contexts/AuthContext'
 import { ProtectedRoute } from '@/components/ProtectedRoute'
 import { Layout } from '@/components/Layout'
+// v0.16.0 — Code-splitting: Login giữ eager (màn hình đầu tiên), toàn bộ
+// trang còn lại lazy để bundle khởi động nhỏ; trang nặng (Reports ~recharts,
+// Payslip ~jspdf/html2canvas, Salary/Logs ~xlsx) chỉ tải khi người dùng mở.
 import LoginPage from '@/pages/LoginPage'
-import ChangePasswordPage from '@/pages/ChangePasswordPage'
-import DashboardPage from '@/pages/DashboardPage'
-import UnauthorizedPage from '@/pages/UnauthorizedPage'
-import DepartmentsPage from '@/pages/DepartmentsPage'
-import EmployeesPage from '@/pages/EmployeesPage'
-import ConfigPage from '@/pages/ConfigPage'
-import UsersPage from '@/pages/UsersPage'
-import AttendancePage from '@/pages/AttendancePage'
-import SalaryPage from '@/pages/SalaryPage'
-import PayslipPage from '@/pages/PayslipPage'
-import LogsPage from '@/pages/LogsPage'
-import PromotionsPage from '@/pages/PromotionsPage'
-import ReportsPage from '@/pages/ReportsPage'
+
+const ChangePasswordPage = lazy(() => import('@/pages/ChangePasswordPage'))
+const DashboardPage      = lazy(() => import('@/pages/DashboardPage'))
+const UnauthorizedPage   = lazy(() => import('@/pages/UnauthorizedPage'))
+const DepartmentsPage    = lazy(() => import('@/pages/DepartmentsPage'))
+const EmployeesPage      = lazy(() => import('@/pages/EmployeesPage'))
+const ConfigPage         = lazy(() => import('@/pages/ConfigPage'))
+const UsersPage          = lazy(() => import('@/pages/UsersPage'))
+const AttendancePage     = lazy(() => import('@/pages/AttendancePage'))
+const SalaryPage         = lazy(() => import('@/pages/SalaryPage'))
+const PayslipPage        = lazy(() => import('@/pages/PayslipPage'))
+const LogsPage           = lazy(() => import('@/pages/LogsPage'))
+const PromotionsPage     = lazy(() => import('@/pages/PromotionsPage'))
+const ReportsPage        = lazy(() => import('@/pages/ReportsPage'))
+
+function PageFallback() {
+  return (
+    <div className="flex h-64 items-center justify-center text-sm text-muted-foreground">
+      Đang tải trang…
+    </div>
+  )
+}
 
 export default function App() {
   return (
     <AuthProvider>
       <BrowserRouter>
-        <Routes>
-          <Route path="/login" element={<LoginPage />} />
-          <Route path="/unauthorized" element={<UnauthorizedPage />} />
-          <Route
-            path="/change-password"
-            element={
-              <ProtectedRoute>
-                <ChangePasswordPage />
-              </ProtectedRoute>
-            }
-          />
+        <Suspense fallback={<PageFallback />}>
+          <Routes>
+            <Route path="/login" element={<LoginPage />} />
+            <Route path="/unauthorized" element={<UnauthorizedPage />} />
+            <Route
+              path="/change-password"
+              element={
+                <ProtectedRoute>
+                  <ChangePasswordPage />
+                </ProtectedRoute>
+              }
+            />
 
-          <Route element={<ProtectedRoute><Layout /></ProtectedRoute>}>
-            <Route index element={<DashboardPage />} />
-            <Route path="payslip"     element={<PayslipPage />} />
-            <Route path="attendance"  element={<ProtectedRoute roles={['truong_phong','admin_luong','admin_he_thong']}><AttendancePage /></ProtectedRoute>} />
-            <Route path="salary"      element={<ProtectedRoute roles={['truong_phong','admin_luong','admin_he_thong']}><SalaryPage /></ProtectedRoute>} />
-            <Route path="employees"   element={<ProtectedRoute roles={['admin_luong','admin_he_thong']}><EmployeesPage /></ProtectedRoute>} />
-            <Route path="promotions"  element={<ProtectedRoute roles={['admin_luong','admin_he_thong']}><PromotionsPage /></ProtectedRoute>} />
-            <Route path="departments" element={<ProtectedRoute roles={['admin_luong','admin_he_thong']}><DepartmentsPage /></ProtectedRoute>} />
-            <Route path="reports"     element={<ProtectedRoute roles={['admin_luong','admin_he_thong']}><ReportsPage /></ProtectedRoute>} />
-            <Route path="users"       element={<ProtectedRoute roles={['admin_he_thong']}><UsersPage /></ProtectedRoute>} />
-            <Route path="logs"        element={<ProtectedRoute roles={['admin_he_thong']}><LogsPage /></ProtectedRoute>} />
-            <Route path="config"      element={<ProtectedRoute roles={['admin_he_thong']}><ConfigPage /></ProtectedRoute>} />
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Route>
-        </Routes>
+            <Route element={<ProtectedRoute><Layout /></ProtectedRoute>}>
+              <Route index element={<DashboardPage />} />
+              <Route path="payslip"     element={<PayslipPage />} />
+              <Route path="attendance"  element={<ProtectedRoute roles={['truong_phong','admin_luong','admin_he_thong']}><AttendancePage /></ProtectedRoute>} />
+              <Route path="salary"      element={<ProtectedRoute roles={['truong_phong','admin_luong','admin_he_thong']}><SalaryPage /></ProtectedRoute>} />
+              <Route path="employees"   element={<ProtectedRoute roles={['admin_luong','admin_he_thong']}><EmployeesPage /></ProtectedRoute>} />
+              <Route path="promotions"  element={<ProtectedRoute roles={['admin_luong','admin_he_thong']}><PromotionsPage /></ProtectedRoute>} />
+              <Route path="departments" element={<ProtectedRoute roles={['admin_luong','admin_he_thong']}><DepartmentsPage /></ProtectedRoute>} />
+              <Route path="reports"     element={<ProtectedRoute roles={['admin_luong','admin_he_thong']}><ReportsPage /></ProtectedRoute>} />
+              <Route path="users"       element={<ProtectedRoute roles={['admin_he_thong']}><UsersPage /></ProtectedRoute>} />
+              <Route path="logs"        element={<ProtectedRoute roles={['admin_he_thong']}><LogsPage /></ProtectedRoute>} />
+              <Route path="config"      element={<ProtectedRoute roles={['admin_he_thong']}><ConfigPage /></ProtectedRoute>} />
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Route>
+          </Routes>
+        </Suspense>
       </BrowserRouter>
     </AuthProvider>
   )

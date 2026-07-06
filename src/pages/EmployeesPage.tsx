@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Pencil, Plus, Search, Trash2, Users } from 'lucide-react'
+import { FileSpreadsheet, Pencil, Plus, Search, Trash2, Users } from 'lucide-react'
+import { ImportEmployeesDialog } from '@/components/ImportEmployeesDialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -73,6 +74,7 @@ export default function EmployeesPage() {
   const [q, setQ] = useState('')
 
   const [openForm, setOpenForm] = useState(false)
+  const [openImport, setOpenImport] = useState(false)
   const [form, setForm] = useState<FormState>(EMPTY)
   const [submitting, setSubmitting] = useState(false)
 
@@ -231,7 +233,12 @@ export default function EmployeesPage() {
           <p className="text-sm text-muted-foreground">Quản lý hồ sơ nhân viên (RULE-09 soft delete bằng status).</p>
         </div>
         {canEdit && (
-          <Button onClick={onAdd}><Plus className="h-4 w-4 mr-1" /> Thêm nhân viên</Button>
+          <div className="flex gap-2">
+            <Button variant="outline" onClick={() => setOpenImport(true)}>
+              <FileSpreadsheet className="h-4 w-4 mr-1" /> Nhập từ Excel
+            </Button>
+            <Button onClick={onAdd}><Plus className="h-4 w-4 mr-1" /> Thêm nhân viên</Button>
+          </div>
         )}
       </div>
 
@@ -507,6 +514,14 @@ export default function EmployeesPage() {
           </form>
         </DialogContent>
       </Dialog>
+
+      <ImportEmployeesDialog
+        open={openImport}
+        onClose={() => setOpenImport(false)}
+        onImported={reload}
+        grades={grades}
+        departments={departments}
+      />
     </div>
   )
 }

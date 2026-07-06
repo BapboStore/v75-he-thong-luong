@@ -196,20 +196,20 @@ export function normalizeAttendance(
   }
 }
 
-/** Số ngày công thực tế (cong_thuc_te) — dùng để tính tiền ăn trưa. */
+/** Số ngày được tính tiền ăn trưa — CHỈ công ngày thường (v0.16.0).
+ *  KHÔNG tính công T7/CN (cong_t7cn) và công lễ Tết đi làm (le_tet_di_lam). */
 function congThucTe(att: AttendanceUnion): number {
   switch (att.khoi) {
     case 'office':
     case 'technician':
-      return (att.cong_tg ?? 0) + (att.cong_vd ?? 0) + (att.cong_t7cn ?? 0) + (att.le_tet_di_lam ?? 0)
+      return (att.cong_tg ?? 0) + (att.cong_vd ?? 0)
     case 'security':
       // Đêm vẫn ăn ca → tính 1 ngày
-      return (att.cong_ngay ?? 0) + (att.cong_dem ?? 0) + (att.cong_t7cn ?? 0) + (att.le_tet_di_lam ?? 0)
+      return (att.cong_ngay ?? 0) + (att.cong_dem ?? 0)
     case 'driver':
       return (
         (att.s600 ?? 0) + (att.xe_4_7 ?? 0) + (att.xe_16_29 ?? 0) +
-        (att.cong_mia ?? 0) + (att.nhan_cong ?? 0) + (att.cong_cho ?? 0) +
-        (att.cong_t7cn ?? 0) + (att.le_tet_di_lam ?? 0)
+        (att.cong_mia ?? 0) + (att.nhan_cong ?? 0) + (att.cong_cho ?? 0)
       )
   }
 }

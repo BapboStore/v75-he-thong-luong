@@ -25,7 +25,7 @@
 | DB password | `Ma1yeuMa1123` (psql/pgAdmin trực tiếp — KHÔNG phải anon/service key) |
 | Netlify URL | https://luminous-marigold-a337b6.netlify.app |
 | Git | **Chỉ local**, chưa có GitHub remote |
-| Version live | **0.15.0** ✓ (ca 21B 2026-07-06: ① fix app đờ/treo khi quay lại tab — deadlock auth lock trong `onAuthStateChange` (callback đồng bộ, bỏ qua TOKEN_REFRESHED, defer loadProfile qua setTimeout) + nâng `@supabase/supabase-js` 2.45.4 → 2.110.0; ② chuông cảnh báo nâng bậc trong Header cho admin_luong/admin_he_thong — thay vai trò email, tự refresh 15', đỏ khi có NV ≤7 ngày. Email alert (010/014 + Resend) giữ ở trạng thái tuỳ chọn, KHÔNG cần bật) |
+| Version live | **0.16.0** ✓ (ca 21B 2026-07-06: ① fix app đờ/treo khi quay lại tab — deadlock auth lock trong `onAuthStateChange` + nâng supabase-js 2.45.4 → 2.110.0 (v0.14.2); ② chuông cảnh báo nâng bậc trong Header cho admin_luong — thay email, tự refresh 15' (v0.15.0); ③ v0.16.0: code-splitting lazy toàn bộ trang — bundle khởi động 1.878kB → 453kB; import NV hàng loạt từ Excel (nút "Nhập từ Excel" trang Nhân viên: file mẫu + validate CCCD/RULE-02/mã phòng + preview + chế độ bỏ qua/cập nhật đè theo CCCD, upsert lô 100); công thức ăn trưa CHỈ tính công ngày thường — bỏ cong_t7cn + le_tet_di_lam khỏi `congThucTe` trong payroll.ts (bảng lương đã chốt không đổi, tính lại mới áp dụng). Email alert (010/014 + Resend) giữ tuỳ chọn, KHÔNG cần bật) |
 
 ### Supabase CLI — cách login
 

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { Suspense, useState } from 'react'
 import { Outlet } from 'react-router-dom'
 import { Sidebar } from './Sidebar'
 import { Header } from './Header'
@@ -21,7 +21,17 @@ export function Layout() {
       <div className="flex flex-1 flex-col overflow-hidden">
         <Header onMenuToggle={() => setSidebarOpen(o => !o)} />
         <main className="flex-1 overflow-y-auto p-4 md:p-6">
-          <Outlet />
+          {/* v0.16.0: Suspense trong Layout — chuyển trang lazy vẫn giữ nguyên
+              sidebar/header, chỉ vùng nội dung hiện "Đang tải trang…" */}
+          <Suspense
+            fallback={
+              <div className="flex h-64 items-center justify-center text-sm text-muted-foreground">
+                Đang tải trang…
+              </div>
+            }
+          >
+            <Outlet />
+          </Suspense>
         </main>
       </div>
     </div>

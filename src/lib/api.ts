@@ -98,6 +98,54 @@ export async function createEmployee(e: Partial<EmployeeFull>): Promise<Employee
   return data as EmployeeFull
 }
 
+/** Map CCCD → id của TOÀN BỘ nhân viên (mọi status) — dùng cho import Excel. */
+export async function listEmployeeCccds(): Promise<Map<string, string>> {
+  const { data, error } = await supabase.from('employees').select('id, cccd')
+  if (error) throw error
+  return new Map((data ?? []).map(r => [r.cccd as string, r.id as string]))
+}
+
+export interface BulkImportResult {
+  inserted: number
+  updated: number
+  skipped: number
+}
+
+/**
+ * Import nhân viên hàng loạt (v0.16.0). Upsert theo khoá UNIQUE `cccd`:
+ * - mode 'skip'   → CCCD đã có thì bỏ qua (ON CONFLICT DO NOTHING).
+ * - mode 'update' → CCCD đã có thì cập nhật đè toàn bộ cột theo file.
+ * Ghi theo lô 100 dòng/lần, mỗi lô bọc withTimeout. Audit do trigger
+ * `trg_audit_employees` ghi server-side như thao tác lẻ.
+ */
+export async function importEmployeesBulk(
+  rows: Partial<EmployeeFull>[],
+  mode: 'skip' | 'update',
+  existingByCccd: Map<string, string>,
+): Promise<BulkImportResult> {
+  const CHUNK = 100
+  let inserted = 0, updated = 0, skipped = 0
+  for (let i = 0; i < rows.length; i += CHUNK) {
+    const chunk = rows.slice(i, i + CHUNK)
+    const { data, error } = await withTimeout(
+      supabase
+        .from('employees')
+        .upsert(chunk, { onConflict: 'cccd', ignoreDuplicates: mode === 'skip' })
+        .select('id, cccd'),
+      30_000,
+      `Import lô ${Math.floor(i / CHUNK) + 1}`,
+    )
+    if (error) throw error
+    const written = (data ?? []) as { id: string; cccd: string }[]
+    for (const w of written) {
+      if (existingByCccd.has(w.cccd)) updated++
+      else inserted++
+    }
+    skipped += chunk.length - written.length
+  }
+  return { inserted, updated, skipped }
+}
+
 export async function updateEmployee(id: string, patch: Partial<EmployeeFull>): Promise<EmployeeFull> {
   const { data, error } = await supabase
     .from('employees')
