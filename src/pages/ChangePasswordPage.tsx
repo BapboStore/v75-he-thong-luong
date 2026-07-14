@@ -34,8 +34,6 @@ export default function ChangePasswordPage() {
   // state đã thật sự cập nhật.
   useEffect(() => {
     if (done && profile && !profile.user.must_change_password) {
-      // eslint-disable-next-line no-console
-      console.log('[V75] ChangePasswordPage: profile updated, navigating to /')
       navigate('/', { replace: true })
     }
   }, [done, profile, navigate])
@@ -45,29 +43,19 @@ export default function ChangePasswordPage() {
     setError(null)
     if (!allOk) { setError('Mật khẩu chưa đáp ứng yêu cầu hoặc xác nhận chưa khớp.'); return }
     setSubmitting(true)
-    // eslint-disable-next-line no-console
-    console.log('[V75] ChangePasswordPage: submit start')
     try {
       const res = await changePassword(pw1)
-      // eslint-disable-next-line no-console
-      console.log('[V75] ChangePasswordPage: changePassword returned', res)
       if (!res.ok) {
         setError(res.message ?? 'Không đổi được mật khẩu.')
-        // eslint-disable-next-line no-console
-        console.warn('[V75] changePassword failed:', res)
         return
       }
       setDone(true)
       // Fallback: nếu sau 1.5s mà profile chưa cập nhật / useEffect chưa navigate
       // thì force navigate. (Trường hợp dbWarn → optimistic vẫn set false → hợp lệ)
       setTimeout(() => {
-        // eslint-disable-next-line no-console
-        console.log('[V75] ChangePasswordPage: fallback navigate fires')
         navigate('/', { replace: true })
       }, 1500)
     } catch (err) {
-      // eslint-disable-next-line no-console
-      console.error('[V75] changePassword threw:', err)
       setError(err instanceof Error ? err.message : 'Lỗi không xác định khi đổi mật khẩu.')
     } finally {
       setSubmitting(false)

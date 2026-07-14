@@ -329,7 +329,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     /* eslint-disable no-console */
     if (!session?.user) return { ok: false, message: 'Chưa đăng nhập.' }
     const userId = session.user.id
-    console.log('[V75] changePassword: start, userId =', userId)
 
     // 0. Probe session: nếu refresh token đã bị huỷ thì auth.updateUser sẽ TREO vô hạn
     //    (GoTrueClient internal lock kẹt sau khi gặp Invalid Refresh Token).
@@ -372,7 +371,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       console.error('[V75] auth.updateUser threw:', e)
       return { ok: false, message: e instanceof Error ? e.message : 'auth.updateUser exception.' }
     }
-    console.log('[V75] auth.updateUser response:', updResp)
 
     if (updResp.error) {
       return { ok: false, message: updResp.error.message }
@@ -391,7 +389,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         .update({ must_change_password: false })
         .eq('id', userId)
         .select('id, must_change_password')
-      console.log('[V75] users.update result:', { updRows, dbErr })
       if (dbErr) {
         console.warn('[V75] users.update must_change_password failed:', dbErr)
         dbWarn = dbErr.message
@@ -420,7 +417,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // 4. KHÔNG gọi loadProfile ở đây — để tránh đua với optimistic update.
     //    Lần load profile kế tiếp (refresh page, login lại) sẽ tự đọc DB.
 
-    console.log('[V75] changePassword: done, dbWarn =', dbWarn)
     return {
       ok: true,
       message: dbWarn
@@ -443,6 +439,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }
 
+// eslint-disable-next-line react-refresh/only-export-components
 export function useAuth() {
   const ctx = useContext(AuthContext)
   if (!ctx) throw new Error('useAuth phải dùng trong <AuthProvider>')

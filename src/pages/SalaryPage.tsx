@@ -622,7 +622,10 @@ function AdjustmentDialog({ emp, value, onClose, onSave, preview }: AdjDialogPro
     setLoading(true)
     try { setPv(await preview()) } finally { setLoading(false) }
   }
-  useEffect(() => { refresh() /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [v])
+  useEffect(() => {
+    refresh()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [v])
 
   const N = (k: keyof PayrollAdjustments) => Number(v[k] ?? 0)
   const set = (k: keyof PayrollAdjustments, n: number) => setV(prev => ({ ...prev, [k]: n }))

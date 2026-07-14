@@ -209,17 +209,6 @@ export default function DashboardPage() {
           </CardContent>
         </Card>
       </div>
-
-      <Card>
-        <CardHeader><CardTitle className="text-base">Tiến độ module</CardTitle></CardHeader>
-        <CardContent className="text-sm text-muted-foreground space-y-1">
-          <div>✓ Module 1: Auth & nền tảng</div>
-          <div>✓ Module 2: Quản lý phòng ban, nhân viên, tham số lương</div>
-          <div>✓ Module 3: Chấm công (HC, lái xe, bảo vệ, kỹ thuật) + workflow duyệt</div>
-          <div>✓ Module 4: Tính & duyệt bảng lương + snapshot, phiếu lương cá nhân</div>
-          <div>✓ Module 5: Xuất PDF/Excel + báo cáo + cron TNVK/nâng bậc</div>
-        </CardContent>
-      </Card>
     </div>
   )
 }

@@ -6,7 +6,7 @@ import {
 } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 import { cn } from '@/lib/utils'
-import type { UserRole } from '@/lib/types'
+import { ROLE_LABEL, type UserRole } from '@/lib/types'
 
 interface MenuItem {
   to: string
@@ -62,7 +62,7 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
         <div className="h-9 w-9 rounded-lg bg-primary text-primary-foreground flex items-center justify-center text-sm font-bold">V75</div>
         <div>
           <div className="text-sm font-semibold leading-tight">Hệ thống Lương</div>
-          <div className="text-[11px] text-muted-foreground">v0.17.0 – Khoán ĐT/CTP, sửa cấu hình lương</div>
+          <div className="text-[11px] text-muted-foreground">Quản lý tiền lương V75</div>
         </div>
       </div>
 
@@ -86,9 +86,9 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
       </nav>
 
       <div className="border-t p-3 text-xs text-muted-foreground">
-        Đăng nhập với role:
+        Vai trò:
         <div className="mt-1 inline-block rounded bg-secondary px-2 py-0.5 text-secondary-foreground font-medium">
-          {profile?.user.role}
+          {ROLE_LABEL[role]}
         </div>
       </div>
     </aside>
