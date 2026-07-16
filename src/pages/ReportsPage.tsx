@@ -26,6 +26,7 @@ import {
 } from '@/components/ui/table'
 import { fetchSalaryReport, fetchSalaryTrend, listDepartments, type SalaryTrendPoint } from '@/lib/api'
 import { exportSalaryReportToExcel, type DeptSummaryRow } from '@/lib/excel'
+import { fmtVND, fmtVNDShort } from '@/lib/utils'
 import type { Department, SalaryRecord, SalaryRecordStatus } from '@/lib/types'
 import { SR_STATUS_LABEL } from '@/lib/types'
 
@@ -48,17 +49,6 @@ function monthOptions(): string[] {
     d.setMonth(d.getMonth() - 1)
   }
   return opts
-}
-
-function fmtMoney(v: number): string {
-  return v.toLocaleString('vi-VN') + ' ₫'
-}
-
-function fmtMoneyShort(v: number): string {
-  if (v >= 1_000_000_000) return (v / 1_000_000_000).toFixed(1) + ' ỷ'
-  if (v >= 1_000_000)     return (v / 1_000_000).toFixed(1) + ' tr'
-  if (v >= 1_000)         return (v / 1_000).toFixed(0) + 'k'
-  return String(v)
 }
 
 function num(v: unknown): number {
@@ -421,9 +411,9 @@ export default function ReportsPage() {
                       <TableRow key={p.month_year}>
                         <TableCell className="font-mono">{p.month_year}</TableCell>
                         <TableCell className="text-right">{p.soNV}</TableCell>
-                        <TableCell className="text-right text-sm">{fmtMoney(p.tongQuiLuong)}</TableCell>
-                        <TableCell className="text-right text-sm text-amber-600">{fmtMoney(p.tongThueTNCN)}</TableCell>
-                        <TableCell className="text-right font-semibold text-primary">{fmtMoney(p.tongThucLinh)}</TableCell>
+                        <TableCell className="text-right text-sm">{fmtVND(p.tongQuiLuong)}</TableCell>
+                        <TableCell className="text-right text-sm text-amber-600">{fmtVND(p.tongThueTNCN)}</TableCell>
+                        <TableCell className="text-right font-semibold text-primary">{fmtVND(p.tongThucLinh)}</TableCell>
                       </TableRow>
                     ))}
                   </TableBody>
@@ -518,27 +508,27 @@ export default function ReportsPage() {
               label="Tổng số NV"
               value={String(totals.soNV)}
               unit="người"
-              bg="bg-blue-50"
+              bg="bg-blue-50 dark:bg-blue-950/40"
             />
             <KpiCard
               icon={<Wallet className="h-5 w-5 text-green-500" />}
               label="Tổng quỹ lương"
-              value={fmtMoneyShort(totals.tongQuiLuong)}
-              unit={fmtMoney(totals.tongQuiLuong)}
-              bg="bg-green-50"
+              value={fmtVNDShort(totals.tongQuiLuong)}
+              unit={fmtVND(totals.tongQuiLuong)}
+              bg="bg-green-50 dark:bg-green-950/40"
             />
             <KpiCard
               icon={<TrendingUp className="h-5 w-5 text-amber-500" />}
               label="Tổng thuế TNCN"
-              value={fmtMoneyShort(totals.tongThueTNCN)}
-              unit={fmtMoney(totals.tongThueTNCN)}
-              bg="bg-amber-50"
+              value={fmtVNDShort(totals.tongThueTNCN)}
+              unit={fmtVND(totals.tongThueTNCN)}
+              bg="bg-amber-50 dark:bg-amber-950/40"
             />
             <KpiCard
               icon={<Wallet className="h-5 w-5 text-primary" />}
               label="Tổng thực lĩnh"
-              value={fmtMoneyShort(totals.tongThucLinh)}
-              unit={fmtMoney(totals.tongThucLinh)}
+              value={fmtVNDShort(totals.tongThucLinh)}
+              unit={fmtVND(totals.tongThucLinh)}
               bg="bg-primary/5"
               highlight
             />
@@ -605,27 +595,27 @@ export default function ReportsPage() {
                           <div className="text-xs text-muted-foreground">{s.deptCode}</div>
                         </TableCell>
                         <TableCell className="text-right">{s.soNV}</TableCell>
-                        <TableCell className="text-right text-sm">{fmtMoney(s.tongChiuThue)}</TableCell>
-                        <TableCell className="text-right text-sm">{fmtMoney(s.tongKhongCT)}</TableCell>
-                        <TableCell className="text-right text-sm">{fmtMoney(s.tongTrichNLD)}</TableCell>
-                        <TableCell className="text-right text-sm">{fmtMoney(s.tongCDP)}</TableCell>
-                        <TableCell className="text-right text-sm text-amber-600">{fmtMoney(s.tongThueTNCN)}</TableCell>
+                        <TableCell className="text-right text-sm">{fmtVND(s.tongChiuThue)}</TableCell>
+                        <TableCell className="text-right text-sm">{fmtVND(s.tongKhongCT)}</TableCell>
+                        <TableCell className="text-right text-sm">{fmtVND(s.tongTrichNLD)}</TableCell>
+                        <TableCell className="text-right text-sm">{fmtVND(s.tongCDP)}</TableCell>
+                        <TableCell className="text-right text-sm text-amber-600">{fmtVND(s.tongThueTNCN)}</TableCell>
                         <TableCell className="text-right text-sm">
-                          {s.tongTruyLinh !== 0 ? fmtMoney(s.tongTruyLinh) : '—'}
+                          {s.tongTruyLinh !== 0 ? fmtVND(s.tongTruyLinh) : '—'}
                         </TableCell>
-                        <TableCell className="text-right font-semibold text-primary">{fmtMoney(s.tongThucLinh)}</TableCell>
+                        <TableCell className="text-right font-semibold text-primary">{fmtVND(s.tongThucLinh)}</TableCell>
                       </TableRow>
                     ))}
                     <TableRow className="bg-muted/50 font-bold border-t-2">
                       <TableCell>TỔNG CỘNG ({summaries.length} phòng)</TableCell>
                       <TableCell className="text-right">{totals.soNV}</TableCell>
-                      <TableCell className="text-right">{fmtMoney(summaries.reduce((s, r) => s + r.tongChiuThue, 0))}</TableCell>
-                      <TableCell className="text-right">{fmtMoney(summaries.reduce((s, r) => s + r.tongKhongCT, 0))}</TableCell>
-                      <TableCell className="text-right">{fmtMoney(summaries.reduce((s, r) => s + r.tongTrichNLD, 0))}</TableCell>
-                      <TableCell className="text-right">{fmtMoney(summaries.reduce((s, r) => s + r.tongCDP, 0))}</TableCell>
-                      <TableCell className="text-right text-amber-600">{fmtMoney(totals.tongThueTNCN)}</TableCell>
-                      <TableCell className="text-right">{fmtMoney(summaries.reduce((s, r) => s + r.tongTruyLinh, 0))}</TableCell>
-                      <TableCell className="text-right text-primary">{fmtMoney(totals.tongThucLinh)}</TableCell>
+                      <TableCell className="text-right">{fmtVND(summaries.reduce((s, r) => s + r.tongChiuThue, 0))}</TableCell>
+                      <TableCell className="text-right">{fmtVND(summaries.reduce((s, r) => s + r.tongKhongCT, 0))}</TableCell>
+                      <TableCell className="text-right">{fmtVND(summaries.reduce((s, r) => s + r.tongTrichNLD, 0))}</TableCell>
+                      <TableCell className="text-right">{fmtVND(summaries.reduce((s, r) => s + r.tongCDP, 0))}</TableCell>
+                      <TableCell className="text-right text-amber-600">{fmtVND(totals.tongThueTNCN)}</TableCell>
+                      <TableCell className="text-right">{fmtVND(summaries.reduce((s, r) => s + r.tongTruyLinh, 0))}</TableCell>
+                      <TableCell className="text-right text-primary">{fmtVND(totals.tongThucLinh)}</TableCell>
                     </TableRow>
                   </>
                 )}

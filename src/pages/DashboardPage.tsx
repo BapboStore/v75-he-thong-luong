@@ -1,19 +1,109 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { AlertTriangle, Clock, RefreshCw, TrendingUp, Users, Wallet } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
+import {
+  AlertTriangle, ArrowUpRight, ArrowDownRight, ChevronRight, Clock,
+  Minus, RefreshCw, TrendingUp, Users, Wallet,
+} from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { useAuth } from '@/contexts/AuthContext'
-import { fetchDashboardKpi, type DashboardKpi } from '@/lib/api'
-import { ROLE_LABEL, STATUS_LABEL } from '@/lib/types'
-import { formatDateTime } from '@/lib/utils'
+import { fetchDashboardKpi, listMySalaryRecords, type DashboardKpi } from '@/lib/api'
+import { ROLE_LABEL, STATUS_LABEL, type SalaryRecord } from '@/lib/types'
+import { formatDateTime, fmtVND, fmtVNDShort } from '@/lib/utils'
 import { Skeleton } from '@/components/ui/skeleton'
 
 const AUTO_REFRESH_MS = 5 * 60 * 1000 // 5 phút
 
-function fmtMoney(v: number): string {
-  if (v >= 1_000_000_000) return (v / 1_000_000_000).toFixed(1) + ' tỷ'
-  if (v >= 1_000_000)     return (v / 1_000_000).toFixed(1) + ' tr'
-  return v.toLocaleString('vi-VN') + ' ₫'
+/** Sparkline SVG nhẹ (không dùng recharts để giữ bundle Dashboard nhỏ). */
+function Sparkline({ values, className = '' }: { values: number[]; className?: string }) {
+  if (values.length < 2) return null
+  const w = 160, h = 40, pad = 3
+  const min = Math.min(...values), max = Math.max(...values)
+  const span = max - min || 1
+  const pts = values.map((v, i) => {
+    const x = pad + (i / (values.length - 1)) * (w - pad * 2)
+    const y = pad + (1 - (v - min) / span) * (h - pad * 2)
+    return `${x.toFixed(1)},${y.toFixed(1)}`
+  })
+  const last = pts[pts.length - 1].split(',')
+  return (
+    <svg viewBox={`0 0 ${w} ${h}`} className={className} width={w} height={h} preserveAspectRatio="none" aria-hidden="true">
+      <polyline points={pts.join(' ')} fill="none" stroke="hsl(var(--primary))" strokeWidth="2"
+        strokeLinecap="round" strokeLinejoin="round" />
+      <circle cx={last[0]} cy={last[1]} r="2.5" fill="hsl(var(--primary))" />
+    </svg>
+  )
+}
+
+/** Thẻ "Thu nhập của tôi" trên Dashboard cho mọi nhân viên có hồ sơ (A1). */
+function MyIncomeCard({ employeeId }: { employeeId: string }) {
+  const [records, setRecords] = useState<SalaryRecord[] | null>(null)
+  const [error, setError] = useState(false)
+
+  useEffect(() => {
+    let alive = true
+    listMySalaryRecords(employeeId)
+      .then(rs => { if (alive) setRecords(rs) })
+      .catch(() => { if (alive) setError(true) })
+    return () => { alive = false }
+  }, [employeeId])
+
+  const { latest, pct, spark } = useMemo(() => {
+    const approved = (records ?? [])
+      .filter(r => r.status === 'approved')
+      .slice()
+      .sort((a, b) => a.month_year.localeCompare(b.month_year))
+    const n = approved.length
+    const latest = n > 0 ? approved[n - 1] : null
+    const prev = n > 1 ? approved[n - 2] : null
+    const lv = latest ? Number(latest.thuc_linh ?? 0) : 0
+    const pv = prev ? Number(prev.thuc_linh ?? 0) : 0
+    const pct = prev && pv > 0 ? ((lv - pv) / pv) * 100 : null
+    const spark = approved.slice(-8).map(r => Number(r.thuc_linh ?? 0))
+    return { latest, pct, spark }
+  }, [records])
+
+  return (
+    <Card>
+      <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+        <CardTitle className="text-base flex items-center gap-2">
+          <Wallet className="h-4 w-4 text-primary" /> Thu nhập của tôi
+        </CardTitle>
+        <Link to="/income" className="text-xs font-medium text-primary hover:underline inline-flex items-center">
+          Chi tiết <ChevronRight className="h-3.5 w-3.5" />
+        </Link>
+      </CardHeader>
+      <CardContent>
+        {records === null && !error ? (
+          <div className="space-y-2"><Skeleton className="h-8 w-40" /><Skeleton className="h-3 w-28" /></div>
+        ) : error ? (
+          <div className="text-sm text-muted-foreground">Không tải được dữ liệu thu nhập.</div>
+        ) : !latest ? (
+          <div className="text-sm text-muted-foreground">Chưa có bảng lương nào được duyệt.</div>
+        ) : (
+          <div className="flex items-end justify-between gap-4">
+            <div>
+              <div className="text-xs text-muted-foreground mb-0.5">Thực lĩnh tháng {latest.month_year}</div>
+              <div className="text-2xl font-bold text-primary">{fmtVND(Number(latest.thuc_linh ?? 0))}</div>
+              <div className="mt-1">
+                {pct === null ? (
+                  <span className="text-xs text-muted-foreground">— chưa đủ dữ liệu so sánh</span>
+                ) : Math.abs(pct) < 0.05 ? (
+                  <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Minus className="h-3.5 w-3.5" /> không đổi</span>
+                ) : (
+                  <span className={`inline-flex items-center gap-1 text-xs font-medium ${pct > 0 ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}`}>
+                    {pct > 0 ? <ArrowUpRight className="h-3.5 w-3.5" /> : <ArrowDownRight className="h-3.5 w-3.5" />}
+                    {pct > 0 ? '+' : ''}{Math.round(pct * 10) / 10}% so tháng trước
+                  </span>
+                )}
+              </div>
+            </div>
+            {spark.length > 1 && <Sparkline values={spark} className="opacity-90" />}
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  )
 }
 
 interface KpiCardProps {
@@ -146,8 +236,8 @@ export default function DashboardPage() {
           <KpiCard
             icon={<Wallet className="h-4 w-4 text-green-500" />}
             label={`Thực lĩnh tháng ${kpi?.currentMonth ?? '—'}`}
-            value={kpi ? fmtMoney(kpi.tongThucLinhThang) : '—'}
-            sub={kpi && kpi.tongThucLinhThang > 0 ? kpi.tongThucLinhThang.toLocaleString('vi-VN') + ' ₫' : 'Chưa có bảng lương duyệt'}
+            value={kpi ? fmtVNDShort(kpi.tongThucLinhThang) : '—'}
+            sub={kpi && kpi.tongThucLinhThang > 0 ? fmtVND(kpi.tongThucLinhThang) : 'Chưa có bảng lương duyệt'}
             loading={kpiLoading && !kpi}
             highlight
           />
@@ -175,6 +265,9 @@ export default function DashboardPage() {
           <AlertTriangle className="h-4 w-4" /> {kpiError}
         </div>
       )}
+
+      {/* Thu nhập cá nhân — cho mọi NV có hồ sơ (A1) */}
+      {user.employee_id && <MyIncomeCard employeeId={user.employee_id} />}
 
       {/* Thông tin cá nhân */}
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">

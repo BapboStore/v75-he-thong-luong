@@ -65,7 +65,7 @@ export default function ChangePasswordPage() {
   const isFirstTime = !!profile?.user.must_change_password
 
   return (
-    <div className="min-h-screen w-full bg-gradient-to-br from-sky-50 via-white to-sky-100 flex items-center justify-center px-4 py-10">
+    <div className="min-h-screen w-full bg-gradient-to-br from-sky-50 via-white to-sky-100 dark:from-slate-950 dark:via-background dark:to-slate-900 flex items-center justify-center px-4 py-10">
       <div className="w-full max-w-lg">
         <Card className="shadow-lg">
           <CardHeader>

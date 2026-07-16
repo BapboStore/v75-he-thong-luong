@@ -10,6 +10,9 @@ import LoginPage from '@/pages/LoginPage'
 
 const ChangePasswordPage = lazy(() => import('@/pages/ChangePasswordPage'))
 const DashboardPage      = lazy(() => import('@/pages/DashboardPage'))
+const IncomePage         = lazy(() => import('@/pages/IncomePage'))
+const AttendanceMyPage   = lazy(() => import('@/pages/AttendanceMyPage'))
+const ProfilePage        = lazy(() => import('@/pages/ProfilePage'))
 const UnauthorizedPage   = lazy(() => import('@/pages/UnauthorizedPage'))
 const DepartmentsPage    = lazy(() => import('@/pages/DepartmentsPage'))
 const EmployeesPage      = lazy(() => import('@/pages/EmployeesPage'))
@@ -49,6 +52,9 @@ export default function App() {
 
             <Route element={<ProtectedRoute><Layout /></ProtectedRoute>}>
               <Route index element={<DashboardPage />} />
+              <Route path="income"      element={<IncomePage />} />
+              <Route path="my-attendance" element={<AttendanceMyPage />} />
+              <Route path="profile"     element={<ProfilePage />} />
               <Route path="payslip"     element={<PayslipPage />} />
               <Route path="attendance"  element={<ProtectedRoute roles={['truong_phong','admin_luong','admin_he_thong']}><AttendancePage /></ProtectedRoute>} />
               <Route path="salary"      element={<ProtectedRoute roles={['truong_phong','admin_luong','admin_he_thong']}><SalaryPage /></ProtectedRoute>} />

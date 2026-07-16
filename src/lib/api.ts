@@ -424,6 +424,56 @@ export async function listMySalaryRecords(employee_id: string): Promise<SalaryRe
   return (data ?? []) as SalaryRecord[]
 }
 
+/** Thông tin liên hệ của chính NV (A4) — đọc từ hồ sơ employees (RLS cho đọc dòng của mình). */
+export async function getMyContact(
+  employee_id: string,
+): Promise<{ ho_ten: string; so_dien_thoai: string | null; email: string | null }> {
+  const { data, error } = await supabase
+    .from('employees')
+    .select('ho_ten, so_dien_thoai, email')
+    .eq('id', employee_id)
+    .single()
+  if (error) throw error
+  return data as { ho_ten: string; so_dien_thoai: string | null; email: string | null }
+}
+
+/** NV tự cập nhật SĐT + email của mình qua RPC SECURITY DEFINER (migration 017). */
+export async function updateMyContact(so_dien_thoai: string, email: string): Promise<void> {
+  const { error } = await supabase.rpc('update_my_contact', {
+    p_so_dien_thoai: so_dien_thoai,
+    p_email: email,
+  })
+  if (error) throw error
+}
+
+/** Chấm công của chính nhân viên (A3). RLS đã cho user đọc dòng có employee_id = mình. */
+export interface MyAttendance {
+  office: AttendanceOffice[]
+  security: AttendanceSecurity[]
+  technician: AttendanceTechnician[]
+  driver: AttendanceDriver[]
+}
+
+export async function listMyAttendance(employee_id: string): Promise<MyAttendance> {
+  const q = (table: string) =>
+    supabase.from(table).select('*').eq('employee_id', employee_id).order('month_year', { ascending: false })
+  const [off, sec, tech, drv] = await Promise.all([
+    q('attendance_office'),
+    q('attendance_security'),
+    q('attendance_technician'),
+    q('attendance_driver'),
+  ])
+  const err = off.error || sec.error || tech.error || drv.error
+  if (err) throw err
+  return {
+    office: (off.data ?? []) as AttendanceOffice[],
+    security: (sec.data ?? []) as AttendanceSecurity[],
+    technician: (tech.data ?? []) as AttendanceTechnician[],
+    // Chấm công lái xe có 2 nguồn (truong_phong + admin_luong) — chỉ hiển thị bản đã khớp/chốt.
+    driver: (drv.data ?? []) as AttendanceDriver[],
+  }
+}
+
 export async function getSalaryRecord(
   employee_id: string,
   month_year: string,

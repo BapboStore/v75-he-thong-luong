@@ -1,8 +1,8 @@
 import { useEffect } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
 import {
-  BarChart3, Building2, ClipboardCheck, FileText, History,
-  LayoutDashboard, Settings, TrendingUp, Users, Wallet,
+  BarChart3, Building2, CalendarCheck, ClipboardCheck, FileText, History,
+  LayoutDashboard, LineChart, Settings, TrendingUp, Users, Wallet,
 } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 import { cn } from '@/lib/utils'
@@ -17,7 +17,9 @@ interface MenuItem {
 
 const MENU: MenuItem[] = [
   { to: '/',            label: 'Dashboard',          icon: LayoutDashboard, roles: ['user','truong_phong','admin_luong','admin_he_thong'] },
+  { to: '/income',      label: 'Thu nhập của tôi',    icon: LineChart,       roles: ['user','truong_phong','admin_luong','admin_he_thong'] },
   { to: '/payslip',     label: 'Phiếu lương của tôi', icon: Wallet,         roles: ['user','truong_phong','admin_luong','admin_he_thong'] },
+  { to: '/my-attendance', label: 'Chấm công của tôi', icon: CalendarCheck,  roles: ['user','truong_phong','admin_luong','admin_he_thong'] },
   { to: '/attendance',  label: 'Chấm công',          icon: ClipboardCheck,  roles: ['truong_phong','admin_luong','admin_he_thong'] },
   { to: '/salary',      label: 'Bảng lương',         icon: BarChart3,       roles: ['truong_phong','admin_luong','admin_he_thong'] },
   { to: '/employees',   label: 'Nhân viên',          icon: Users,           roles: ['admin_luong','admin_he_thong'] },

@@ -6,8 +6,10 @@ import { Label } from '@/components/ui/label'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
+import { Skeleton } from '@/components/ui/skeleton'
 import { listMySalaryRecords } from '@/lib/api'
 import { useAuth } from '@/contexts/AuthContext'
+import { ORG } from '@/lib/org'
 import { fmtVND } from '@/lib/utils'
 import { exportPayslipToPdf } from '@/lib/pdf'
 import { SR_STATUS_LABEL, type SalaryRecord, type SalaryRecordStatus } from '@/lib/types'
@@ -134,7 +136,13 @@ export default function PayslipPage() {
       )}
 
       {loading ? (
-        <p className="text-sm text-muted-foreground">Đang tải...</p>
+        <div className="grid gap-4 md:grid-cols-2">
+          {[1, 2, 3, 4].map(i => (
+            <Card key={i}><CardContent className="pt-4 space-y-2">
+              <Skeleton className="h-4 w-32" /><Skeleton className="h-4 w-full" /><Skeleton className="h-4 w-2/3" />
+            </CardContent></Card>
+          ))}
+        </div>
       ) : !current ? (
         <Alert variant="info">
           <AlertTitle>Chưa có phiếu lương</AlertTitle>
@@ -143,10 +151,39 @@ export default function PayslipPage() {
           </AlertDescription>
         </Alert>
       ) : (
-        <div ref={printableRef} className="bg-background p-2">
+        <div ref={printableRef} className="theme-light bg-background text-foreground p-4 rounded-lg border">
+          <Letterhead monthYear={current.month_year} />
           <PayslipDetail r={current} />
         </div>
       )}
+    </div>
+  )
+}
+
+/** Tiêu đề đơn vị (letterhead) đầu phiếu lương — in cùng khi xuất PDF/print. */
+function Letterhead({ monthYear }: { monthYear: string }) {
+  return (
+    <div className="mb-4 pb-3 border-b">
+      <div className="flex items-center gap-3">
+        {ORG.logoUrl ? (
+          <img src={ORG.logoUrl} alt="Logo" className="h-12 w-12 object-contain" />
+        ) : (
+          <div className="h-12 w-12 flex-shrink-0 rounded-lg bg-primary text-primary-foreground flex items-center justify-center text-lg font-bold">
+            {ORG.shortName}
+          </div>
+        )}
+        <div className="min-w-0">
+          {ORG.parentName && (
+            <div className="text-[11px] uppercase tracking-wide text-muted-foreground">{ORG.parentName}</div>
+          )}
+          <div className="text-base font-bold leading-tight">{ORG.name}</div>
+          {ORG.address && <div className="text-xs text-muted-foreground">{ORG.address}</div>}
+        </div>
+      </div>
+      <div className="mt-3 text-center">
+        <div className="text-lg font-bold uppercase tracking-wide">Phiếu lương</div>
+        <div className="text-sm text-muted-foreground">Kỳ lương tháng {monthYear}</div>
+      </div>
     </div>
   )
 }

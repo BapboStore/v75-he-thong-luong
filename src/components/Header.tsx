@@ -1,10 +1,31 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { Bell, ChevronDown, KeyRound, LogOut, Menu, UserCircle2 } from 'lucide-react'
+import { Bell, ChevronDown, KeyRound, LogOut, Menu, Moon, Sun, User, UserCircle2 } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 import { ROLE_LABEL } from '@/lib/types'
 import { listUpcomingPromotions, type UpcomingPromotionRow } from '@/lib/api'
 import { Badge } from '@/components/ui/badge'
+import { getStoredTheme, setTheme, type Theme } from '@/lib/theme'
+
+/** Nút chuyển chế độ sáng/tối (B1). */
+function ThemeToggle() {
+  const [theme, setThemeState] = useState<Theme>(() => getStoredTheme())
+  const toggle = () => {
+    const next: Theme = theme === 'dark' ? 'light' : 'dark'
+    setTheme(next)
+    setThemeState(next)
+  }
+  return (
+    <button
+      onClick={toggle}
+      className="rounded-md border bg-card p-2 hover:bg-accent"
+      aria-label={theme === 'dark' ? 'Chuyển sang chế độ sáng' : 'Chuyển sang chế độ tối'}
+      title={theme === 'dark' ? 'Chế độ sáng' : 'Chế độ tối'}
+    >
+      {theme === 'dark' ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
+    </button>
+  )
+}
 
 interface HeaderProps {
   onMenuToggle?: () => void
@@ -171,6 +192,7 @@ export function Header({ onMenuToggle }: HeaderProps) {
       </div>
 
       <div className="flex items-center gap-2">
+        <ThemeToggle />
         {canManagePromotions && <PromotionBell />}
 
         <div className="relative" ref={ref}>
@@ -188,6 +210,13 @@ export function Header({ onMenuToggle }: HeaderProps) {
               <div className="border-b px-3 py-2 text-xs text-muted-foreground">
                 Phòng ban: {profile?.department?.name ?? '—'}
               </div>
+              <Link
+                to="/profile"
+                onClick={() => setOpen(false)}
+                className="flex items-center gap-2 px-3 py-2 text-sm hover:bg-accent"
+              >
+                <User className="h-4 w-4" /> Thông tin cá nhân
+              </Link>
               <Link
                 to="/change-password"
                 onClick={() => setOpen(false)}
