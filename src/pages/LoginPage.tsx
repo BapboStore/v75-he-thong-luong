@@ -7,6 +7,7 @@ import { Label } from '@/components/ui/label'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { useAuth } from '@/contexts/AuthContext'
+import { ORG } from '@/lib/org'
 import { isValidCccd } from '@/lib/utils'
 import { callAuthLockout } from '@/lib/api'
 
@@ -110,11 +111,12 @@ export default function LoginPage() {
     <div className="min-h-screen w-full bg-gradient-to-br from-sky-50 via-white to-sky-100 dark:from-slate-950 dark:via-background dark:to-slate-900 flex items-center justify-center px-4 py-10">
       <div className="w-full max-w-md">
         <div className="mb-8 text-center">
-          <div className="mx-auto h-14 w-14 rounded-2xl bg-primary text-primary-foreground flex items-center justify-center text-xl font-bold shadow-md">
-            V75
+          {/* Nền trắng cố định để logo hiển thị đúng cả ở chế độ tối */}
+          <div className="mx-auto h-20 w-20 rounded-2xl bg-white p-1.5 shadow-md ring-1 ring-border">
+            <img src={ORG.logoUrl} alt={`Logo ${ORG.shortName}`} className="h-full w-full object-contain" />
           </div>
-          <h1 className="mt-4 text-2xl font-bold tracking-tight">Hệ thống Quản lý Tiền lương</h1>
-          <p className="text-sm text-muted-foreground">Đăng nhập bằng số CCCD của bạn</p>
+          <h1 className="mt-4 text-2xl font-bold tracking-tight">{ORG.name}</h1>
+          <p className="text-sm text-muted-foreground">Hệ thống Quản lý Tiền lương — đăng nhập bằng số CCCD</p>
         </div>
 
         <Card className="shadow-lg">

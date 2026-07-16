@@ -5,8 +5,6 @@
  *   - Sửa các giá trị bên dưới thành tên chính thức của đơn vị.
  *   - Logo: đặt file vào `public/logo.png` rồi gán `logoUrl: '/logo.png'`,
  *     hoặc nhúng data URI. Để trống → hiển thị ô chữ viết tắt.
- *
- * Đây là PLACEHOLDER — không phải tên thật, cần đơn vị cung cấp để thay.
  */
 export const ORG = {
   /** Đơn vị chủ quản (dòng nhỏ phía trên), có thể để rỗng. */

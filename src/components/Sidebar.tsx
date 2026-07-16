@@ -6,6 +6,7 @@ import {
 } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 import { cn } from '@/lib/utils'
+import { ORG } from '@/lib/org'
 import { ROLE_LABEL, type UserRole } from '@/lib/types'
 
 interface MenuItem {
@@ -61,10 +62,13 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
       )}
     >
       <div className="flex h-16 items-center gap-3 px-4 border-b">
-        <div className="h-9 w-9 rounded-lg bg-primary text-primary-foreground flex items-center justify-center text-sm font-bold">V75</div>
-        <div>
+        {/* Nền trắng cố định để logo hiển thị đúng cả ở chế độ tối */}
+        <div className="h-10 w-10 flex-shrink-0 rounded-lg bg-white p-0.5 shadow-sm ring-1 ring-border">
+          <img src={ORG.logoUrl} alt={`Logo ${ORG.shortName}`} className="h-full w-full object-contain" />
+        </div>
+        <div className="min-w-0">
           <div className="text-sm font-semibold leading-tight">Hệ thống Lương</div>
-          <div className="text-[11px] text-muted-foreground">Quản lý tiền lương V75</div>
+          <div className="text-[11px] text-muted-foreground leading-tight">{ORG.name}</div>
         </div>
       </div>
 
