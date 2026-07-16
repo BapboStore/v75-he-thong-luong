@@ -12,11 +12,14 @@ export const ORG = {
   /** Đơn vị chủ quản (dòng nhỏ phía trên), có thể để rỗng. */
   parentName: '',
   /** Tên đầy đủ của đơn vị — in đậm trên phiếu lương. */
-  name: '[TÊN ĐƠN VỊ]',
+  name: 'Trung Tâm Vận Tải Đối Ngoại V75',
   /** Tên viết tắt — hiển thị trong ô logo khi chưa có ảnh. */
   shortName: 'V75',
   /** Địa chỉ / dòng phụ dưới tên đơn vị, có thể để rỗng. */
   address: '',
-  /** Đường dẫn logo (vd '/logo.png' hoặc data URI). Rỗng → dùng ô chữ viết tắt. */
-  logoUrl: '',
+  /**
+   * Đường dẫn logo. Đặt file logo vào `public/logo.png` → tự hiển thị.
+   * Nếu file chưa tồn tại, letterhead tự fallback về ô chữ viết tắt.
+   */
+  logoUrl: '/logo.png',
 } as const

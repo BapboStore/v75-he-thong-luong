@@ -162,11 +162,18 @@ export default function PayslipPage() {
 
 /** Tiêu đề đơn vị (letterhead) đầu phiếu lương — in cùng khi xuất PDF/print. */
 function Letterhead({ monthYear }: { monthYear: string }) {
+  // Nếu logo (public/logo.png) chưa tồn tại → tự fallback về ô chữ viết tắt.
+  const [logoOk, setLogoOk] = useState(true)
   return (
     <div className="mb-4 pb-3 border-b">
       <div className="flex items-center gap-3">
-        {ORG.logoUrl ? (
-          <img src={ORG.logoUrl} alt="Logo" className="h-12 w-12 object-contain" />
+        {ORG.logoUrl && logoOk ? (
+          <img
+            src={ORG.logoUrl}
+            alt={`Logo ${ORG.name}`}
+            className="h-12 w-12 object-contain"
+            onError={() => setLogoOk(false)}
+          />
         ) : (
           <div className="h-12 w-12 flex-shrink-0 rounded-lg bg-primary text-primary-foreground flex items-center justify-center text-lg font-bold">
             {ORG.shortName}

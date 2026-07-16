@@ -92,9 +92,9 @@ export async function exportPayslipToPdf({
   // Metadata (hiển thị trong "File → Properties" của trình đọc PDF)
   pdf.setProperties({
     title: `Phieu luong ${cccd} ${monthYear}`,
-    subject: hoTen ? `Phieu luong cua ${hoTen}` : 'Phieu luong V75',
-    author: 'V75 - He thong luong',
-    creator: 'V75 frontend',
+    subject: hoTen ? `Phieu luong cua ${hoTen}` : 'Phieu luong',
+    author: 'Trung tam Van tai Doi ngoai V75',
+    creator: 'V75 - He thong luong',
   })
 
   const pageWidth = pdf.internal.pageSize.getWidth()   // 148mm
