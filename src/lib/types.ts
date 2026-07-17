@@ -329,8 +329,17 @@ export const LOG_ENTITY_TYPES = [
 ] as const
 
 // =============================================================
-// Bản tin đơn vị (v0.23, migration 021)
+// Bản tin đơn vị (v0.23, migration 021 · phân khối v0.24, migration 022)
 // =============================================================
+
+/** 3 khối của bản tin (v0.24). */
+export type NewsCategory = 'chinh_quyen' | 'dang' | 'cong_doan'
+
+export const NEWS_CATEGORY_LABEL: Record<NewsCategory, string> = {
+  chinh_quyen: 'Chính quyền',
+  dang: 'Đảng',
+  cong_doan: 'Công đoàn',
+}
 
 export interface NewsPost {
   id: string
@@ -339,6 +348,7 @@ export interface NewsPost {
   /** Đường dẫn ảnh bìa trong bucket news-images (signed URL khi hiển thị). */
   cover_path: string | null
   is_pinned: boolean
+  category: NewsCategory
   created_by: string | null
   created_by_name: string | null
   created_at: string

@@ -14,6 +14,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Select } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -27,7 +28,28 @@ import {
   createNewsPost, deleteNewsPost, getNewsImageUrl, listNewsPosts,
   updateNewsPost, uploadNewsCover, ATTACHMENT_MAX_BYTES, type NewsPostInput,
 } from '@/lib/api'
-import type { NewsPost } from '@/lib/types'
+import { NEWS_CATEGORY_LABEL, type NewsCategory, type NewsPost } from '@/lib/types'
+
+/** Màu nhận diện 3 khối: Chính quyền (xanh dương) · Đảng (đỏ) · Công đoàn (xanh lá). */
+const CATEGORY_STYLE: Record<NewsCategory, { bar: string; text: string; badge: string }> = {
+  chinh_quyen: {
+    bar: 'bg-sky-600',
+    text: 'text-sky-700 dark:text-sky-400',
+    badge: 'bg-sky-100 text-sky-800 border-sky-200 dark:bg-sky-950/60 dark:text-sky-300 dark:border-sky-900',
+  },
+  dang: {
+    bar: 'bg-red-600',
+    text: 'text-red-700 dark:text-red-400',
+    badge: 'bg-red-100 text-red-800 border-red-200 dark:bg-red-950/60 dark:text-red-300 dark:border-red-900',
+  },
+  cong_doan: {
+    bar: 'bg-green-600',
+    text: 'text-green-700 dark:text-green-400',
+    badge: 'bg-green-100 text-green-800 border-green-200 dark:bg-green-950/60 dark:text-green-300 dark:border-green-900',
+  },
+}
+
+const CATEGORIES: NewsCategory[] = ['chinh_quyen', 'dang', 'cong_doan']
 
 function fmtDate(iso: string): string {
   return new Date(iso).toLocaleDateString('vi-VN', {
@@ -68,6 +90,7 @@ interface EditorProps {
 function PostEditor({ editing, onClose, onSaved }: EditorProps) {
   const [title, setTitle] = useState(editing?.title ?? '')
   const [content, setContent] = useState(editing?.content ?? '')
+  const [category, setCategory] = useState<NewsCategory>(editing?.category ?? 'chinh_quyen')
   const [pinned, setPinned] = useState(editing?.is_pinned ?? false)
   const [coverFile, setCoverFile] = useState<File | null>(null)
   const [removeCover, setRemoveCover] = useState(false)
@@ -88,6 +111,7 @@ function PostEditor({ editing, onClose, onSaved }: EditorProps) {
       const input: NewsPostInput = {
         title: title.trim(),
         content: content.trim(),
+        category,
         is_pinned: pinned,
         ...(cover_path !== undefined ? { cover_path } : {}),
       }
@@ -116,9 +140,19 @@ function PostEditor({ editing, onClose, onSaved }: EditorProps) {
           {error && (
             <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>
           )}
-          <div className="space-y-1.5">
-            <Label htmlFor="post_title">Tiêu đề</Label>
-            <Input id="post_title" value={title} onChange={e => setTitle(e.target.value)} maxLength={300} />
+          <div className="grid gap-3 sm:grid-cols-[1fr_180px]">
+            <div className="space-y-1.5">
+              <Label htmlFor="post_title">Tiêu đề</Label>
+              <Input id="post_title" value={title} onChange={e => setTitle(e.target.value)} maxLength={300} />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="post_category">Khối</Label>
+              <Select id="post_category" value={category} onChange={e => setCategory(e.target.value as NewsCategory)}>
+                {CATEGORIES.map(c => (
+                  <option key={c} value={c}>{NEWS_CATEGORY_LABEL[c]}</option>
+                ))}
+              </Select>
+            </div>
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="post_content">Nội dung</Label>
@@ -236,9 +270,14 @@ export default function NewsPage() {
         </div>
 
         <article className="rounded-lg border bg-card p-6 md:p-8">
-          {reading.is_pinned && (
-            <Badge variant="warning" className="mb-3"><Pin className="mr-1 h-3 w-3" /> Bài ghim</Badge>
-          )}
+          <div className="mb-3 flex flex-wrap items-center gap-2">
+            <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${CATEGORY_STYLE[reading.category].badge}`}>
+              {NEWS_CATEGORY_LABEL[reading.category]}
+            </span>
+            {reading.is_pinned && (
+              <Badge variant="warning"><Pin className="mr-1 h-3 w-3" /> Bài ghim</Badge>
+            )}
+          </div>
           <h1 className="text-2xl font-bold leading-tight md:text-3xl">{reading.title}</h1>
           <div className="mt-2 text-sm text-muted-foreground">
             {reading.created_by_name ?? '—'} · {fmtDate(reading.created_at)}
@@ -276,7 +315,7 @@ export default function NewsPage() {
             <Newspaper className="h-6 w-6 text-primary" /> Bản tin đơn vị
           </h1>
           <p className="text-sm text-muted-foreground">
-            Tin tức, thông báo và bài viết chính thức của {ORG.name}. Bài ghim hiển thị đầu trang.
+            Tin tức, thông báo và bài viết chính thức của {ORG.name} — theo 3 khối Chính quyền · Đảng · Công đoàn. Bài ghim hiển thị đầu mỗi cột.
           </p>
         </div>
         <div className="flex gap-2">
@@ -318,46 +357,71 @@ export default function NewsPage() {
           )}
         </div>
       ) : (
-        <div className="grid gap-4 md:grid-cols-2">
-          {posts.map(p => (
-            <article
-              key={p.id}
-              className="group flex cursor-pointer flex-col overflow-hidden rounded-lg border bg-card transition-shadow hover:shadow-md"
-              onClick={() => setReading(p)}
-            >
-              {p.cover_path && (
-                <CoverImage path={p.cover_path} className="h-40 w-full border-b object-cover" />
-              )}
-              <div className="flex flex-1 flex-col p-4">
-                <div className="flex items-start justify-between gap-2">
-                  <h2 className="font-semibold leading-snug group-hover:text-primary">
-                    {p.is_pinned && <Pin className="mr-1 inline h-3.5 w-3.5 text-amber-500" />}
-                    {p.title}
+        <div className="grid gap-4 lg:grid-cols-3">
+          {CATEGORIES.map(cat => {
+            const catPosts = posts.filter(p => p.category === cat)
+            const style = CATEGORY_STYLE[cat]
+            return (
+              <section key={cat} className="min-w-0">
+                {/* Tiêu đề cột khối */}
+                <div className="mb-3 flex items-center gap-2">
+                  <span className={`h-5 w-1.5 rounded-full ${style.bar}`} />
+                  <h2 className={`text-base font-bold uppercase tracking-wide ${style.text}`}>
+                    {NEWS_CATEGORY_LABEL[cat]}
                   </h2>
-                  {isAdmin && (
-                    <div className="flex flex-shrink-0 gap-1 opacity-0 transition-opacity group-hover:opacity-100">
-                      <button
-                        onClick={(e) => { e.stopPropagation(); setEditor({ open: true, editing: p }) }}
-                        className="text-muted-foreground hover:text-foreground" title="Sửa bài"
-                      >
-                        <Pencil className="h-3.5 w-3.5" />
-                      </button>
-                      <button
-                        onClick={(e) => { e.stopPropagation(); void onDelete(p) }}
-                        className="text-muted-foreground hover:text-destructive" title="Xoá bài"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  )}
+                  <span className="text-xs text-muted-foreground">({catPosts.length} bài)</span>
                 </div>
-                <p className="mt-1.5 flex-1 text-sm text-muted-foreground">{excerpt(p.content)}</p>
-                <div className="mt-3 text-xs text-muted-foreground">
-                  {p.created_by_name ?? '—'} · {fmtDate(p.created_at)}
-                </div>
-              </div>
-            </article>
-          ))}
+
+                {catPosts.length === 0 ? (
+                  <div className="rounded-lg border border-dashed bg-card/50 py-8 text-center text-xs text-muted-foreground">
+                    Chưa có bài viết.
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {catPosts.map(p => (
+                      <article
+                        key={p.id}
+                        className="group flex cursor-pointer flex-col overflow-hidden rounded-lg border bg-card transition-shadow hover:shadow-md"
+                        onClick={() => setReading(p)}
+                      >
+                        {p.cover_path && (
+                          <CoverImage path={p.cover_path} className="h-32 w-full border-b object-cover" />
+                        )}
+                        <div className="flex flex-1 flex-col p-3.5">
+                          <div className="flex items-start justify-between gap-2">
+                            <h3 className="text-sm font-semibold leading-snug group-hover:text-primary">
+                              {p.is_pinned && <Pin className="mr-1 inline h-3.5 w-3.5 text-amber-500" />}
+                              {p.title}
+                            </h3>
+                            {isAdmin && (
+                              <div className="flex flex-shrink-0 gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+                                <button
+                                  onClick={(e) => { e.stopPropagation(); setEditor({ open: true, editing: p }) }}
+                                  className="text-muted-foreground hover:text-foreground" title="Sửa bài"
+                                >
+                                  <Pencil className="h-3.5 w-3.5" />
+                                </button>
+                                <button
+                                  onClick={(e) => { e.stopPropagation(); void onDelete(p) }}
+                                  className="text-muted-foreground hover:text-destructive" title="Xoá bài"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                          <p className="mt-1 flex-1 text-xs text-muted-foreground">{excerpt(p.content, 140)}</p>
+                          <div className="mt-2.5 text-[11px] text-muted-foreground">
+                            {p.created_by_name ?? '—'} · {fmtDate(p.created_at)}
+                          </div>
+                        </div>
+                      </article>
+                    ))}
+                  </div>
+                )}
+              </section>
+            )
+          })}
         </div>
       )}
 

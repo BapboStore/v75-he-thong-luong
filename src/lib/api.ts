@@ -712,7 +712,7 @@ export async function listNewsPosts(): Promise<NewsPost[]> {
 }
 
 export type NewsPostInput = Pick<NewsPost, 'title' | 'content'> &
-  Partial<Pick<NewsPost, 'cover_path' | 'is_pinned'>>
+  Partial<Pick<NewsPost, 'cover_path' | 'is_pinned' | 'category'>>
 
 export async function createNewsPost(input: NewsPostInput): Promise<NewsPost> {
   const { data, error } = await supabase.from('news_posts').insert(input).select().single()
