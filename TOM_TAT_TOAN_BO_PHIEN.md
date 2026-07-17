@@ -25,7 +25,7 @@
 | DB password | `Ma1yeuMa1123` (psql/pgAdmin trực tiếp — KHÔNG phải anon/service key) |
 | Netlify URL | https://luminous-marigold-a337b6.netlify.app |
 | Git | **Chỉ local**, chưa có GitHub remote |
-| Version live | **0.18.0** ✓ (2026-07-16: nhóm A trải nghiệm NV — /income, /my-attendance, /profile sửa SĐT/email qua RPC 017, thẻ thu nhập + sparkline Dashboard; nhóm B giao diện — dark mode, letterhead + logo thật "Trung Tâm Vận Tải Đối Ngoại V75", gộp fmtVND/fmtVNDShort, skeleton. Trước đó 0.17.1: dọn 47 file rác repo + fix 6 lint warning + xoá console.log. Ca 21B 2026-07-06: v0.14.2 fix deadlock auth khi quay lại tab + supabase-js 2.110.0; v0.15.0 chuông cảnh báo nâng bậc Header (thay email); v0.16.0 code-splitting (bundle 1.878→453kB) + import NV từ Excel + ăn trưa chỉ tính công ngày thường; **v0.17.0**: migration 016 — khoán điện thoại + khoán công tác phí KHÔNG chịu thuế lưu theo NV (hồ sơ NV + import Excel + dialog Điều chỉnh override theo tháng + phiếu lương + export Excel có cột Công tác phí), tự áp dụng tháng kế tiếp nếu không đổi; trang Cấu hình lương: cột "Hiệu lực từ → đến" (bản cũ kết thúc ngày trước effective_date bản mới, bản mới nhất = hiện hành) + nút SỬA bản cấu hình (updateSalaryConfig, audit trigger ghi). Email alert (010/014 + Resend) giữ tuỳ chọn, KHÔNG cần bật) |
+| Version live | **0.19.0** ✓ (2026-07-17: nhóm C — tab So sánh 2 kỳ (Reports), cảnh báo biến động ≥30% trước duyệt (Salary), trang /approvals gộp chờ duyệt; nhóm D — trang /security an ninh tài khoản, log đăng nhập/đăng xuất vào Nhật ký (auth-lockout + RPC log_my_logout, migration 018); nhóm E — PWA (manifest + sw.js network-first), vitest 13 test payroll.ts (`npm run test`). Trước đó 2026-07-16: nhóm A trải nghiệm NV — /income, /my-attendance, /profile sửa SĐT/email qua RPC 017, thẻ thu nhập + sparkline Dashboard; nhóm B giao diện — dark mode, letterhead + logo thật "Trung Tâm Vận Tải Đối Ngoại V75", gộp fmtVND/fmtVNDShort, skeleton. Trước đó 0.17.1: dọn 47 file rác repo + fix 6 lint warning + xoá console.log. Ca 21B 2026-07-06: v0.14.2 fix deadlock auth khi quay lại tab + supabase-js 2.110.0; v0.15.0 chuông cảnh báo nâng bậc Header (thay email); v0.16.0 code-splitting (bundle 1.878→453kB) + import NV từ Excel + ăn trưa chỉ tính công ngày thường; **v0.17.0**: migration 016 — khoán điện thoại + khoán công tác phí KHÔNG chịu thuế lưu theo NV (hồ sơ NV + import Excel + dialog Điều chỉnh override theo tháng + phiếu lương + export Excel có cột Công tác phí), tự áp dụng tháng kế tiếp nếu không đổi; trang Cấu hình lương: cột "Hiệu lực từ → đến" (bản cũ kết thúc ngày trước effective_date bản mới, bản mới nhất = hiện hành) + nút SỬA bản cấu hình (updateSalaryConfig, audit trigger ghi). Email alert (010/014 + Resend) giữ tuỳ chọn, KHÔNG cần bật) |
 
 ### Supabase CLI — cách login
 
@@ -62,6 +62,7 @@ Supabase CLI phải dùng **Personal Access Token** (không dùng browser vì Ed
 | 015 recalc_revoke_anon | ✓ Applied ca 21A — revoke `recalc_tnvk` khỏi `anon` (Supabase default privileges cấp trực tiếp cho anon) |
 | 016 khoan_dien_thoai_cong_tac_phi | ✓ Applied ca 21B (qua `supabase db query --linked` + `migration repair 016`) — `employees.khoan_dien_thoai/khoan_cong_tac_phi`, `salary_records.cong_tac_phi`, trigger protect_approved bổ sung cong_tac_phi |
 | 017 update_my_contact | ✓ Applied 2026-07-16 (`db push --linked`) — RPC `update_my_contact` cho NV tự sửa SĐT/email (A4 v0.18). Verify grants: authenticated/postgres/service_role, KHÔNG có anon |
+| 018 log_logout | ✓ Applied 2026-07-17 (`db push --linked`) — RPC `log_my_logout` ghi log đăng xuất (D2 v0.19). Verify grants: authenticated/postgres/service_role, KHÔNG có anon |
 
 > **Lịch sử migration CLI:** trước ca 21A remote history RỖNG (001–011 áp thủ công qua SQL Editor, không track). Ca 21A đã `supabase migration repair --status applied 001..011` rồi `db push` 012–015 → nay `supabase migration list` khớp local↔remote.
 >
@@ -74,7 +75,7 @@ Supabase CLI phải dùng **Personal Access Token** (không dùng browser vì Ed
 | admin-create-user | ✓ Deployed | verify_jwt=true |
 | admin-delete-user | ✓ Deployed | verify_jwt=true |
 | admin-reset-password | ✓ Deployed ca 17A | verify_jwt=true · có audit log |
-| auth-lockout | ✓ Deployed ca 17A | --no-verify-jwt · escalated lockout 5'/15'/60' |
+| auth-lockout | ✓ Deployed 2026-07-17 (v0.19) | --no-verify-jwt · escalated lockout 5'/15'/60' · ghi log login.users success/failed/locked |
 | send-promotion-alert | ✓ Deployed ca 17A | --no-verify-jwt · gọi Resend API |
 
 ### Secrets Supabase (đã set)
@@ -156,21 +157,26 @@ src/
 │   ├── api.ts                CRUD tập trung (không gọi supabase trực tiếp từ page)
 │   ├── supabase.ts           Client + fetch timeout 20s
 │   ├── payroll.ts            Tính lương + thuế TNCN
+│   ├── payroll.test.ts       Vitest 13 test (npm run test) — v0.19
 │   ├── excel.ts              Xuất Excel (SheetJS) + CSV
 │   ├── pdf.ts                Xuất PDF (jsPDF + html2canvas)
+│   ├── theme.ts              Dark mode (v0.18) · org.ts — tên/logo đơn vị
 │   ├── types.ts              TypeScript types toàn dự án
 │   └── log.ts                STUB no-op (audit đã server-side từ v0.4.0)
-├── pages/                    14 page
+├── pages/                    19 page (v0.18–19 thêm: Income, AttendanceMy,
+│                             Profile, Approvals, Security)
 └── components/               Header · Sidebar · Layout · ProtectedRoute · ui/
 
+public/                       logo.png · manifest.webmanifest · sw.js (PWA v0.19)
+
 supabase/
-├── migrations/               001–009 (010 chưa apply)
+├── migrations/               001–018 (tất cả ✓ applied — xem bảng mục II)
 ├── functions/
 │   ├── _shared/cors.ts
 │   ├── admin-create-user/
 │   ├── admin-delete-user/
 │   ├── admin-reset-password/
-│   ├── auth-lockout/
+│   ├── auth-lockout/         (+ ghi log login.users từ v0.19)
 │   └── send-promotion-alert/
 └── scripts/seed-users.mjs    (không cần nữa — có UI tạo user)
 
