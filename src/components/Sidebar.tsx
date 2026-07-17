@@ -2,8 +2,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
 import {
   BarChart3, Building2, CalendarCheck, ChevronDown, ClipboardCheck, FileText,
-  History, Inbox, LayoutDashboard, LineChart, MessagesSquare, Settings,
-  ShieldAlert, TrendingUp, UserCircle2, Users, Wallet,
+  History, Inbox, LayoutDashboard, LineChart, MessagesSquare, Newspaper,
+  Settings, ShieldAlert, TrendingUp, UserCircle2, Users, Wallet,
 } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 import { fetchUnreadCounts } from '@/lib/api'
@@ -33,6 +33,7 @@ interface MenuGroup {
 /** Mục cấp cao — luôn hiển thị trực tiếp. */
 const TOP_ITEMS: MenuItem[] = [
   { to: '/',     label: 'Dashboard', icon: LayoutDashboard, roles: ALL_ROLES },
+  { to: '/news', label: 'Bản tin',   icon: Newspaper,       roles: ALL_ROLES },
   { to: '/chat', label: 'Trao đổi',  icon: MessagesSquare,  roles: ALL_ROLES },
 ]
 

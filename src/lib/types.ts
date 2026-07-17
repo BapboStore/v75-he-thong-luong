@@ -324,8 +324,26 @@ export const LOG_ENTITY_TYPES = [
   'attendance_technician',
   'salary_records',
   'pinned_notes',
+  'news_posts',
   'users',
 ] as const
+
+// =============================================================
+// Bản tin đơn vị (v0.23, migration 021)
+// =============================================================
+
+export interface NewsPost {
+  id: string
+  title: string
+  content: string
+  /** Đường dẫn ảnh bìa trong bucket news-images (signed URL khi hiển thị). */
+  cover_path: string | null
+  is_pinned: boolean
+  created_by: string | null
+  created_by_name: string | null
+  created_at: string
+  updated_at: string
+}
 
 // =============================================================
 // Module 6 — Trao đổi nội bộ + Ghi chú ghim (v0.20, migration 019)

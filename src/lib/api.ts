@@ -25,6 +25,7 @@ import type {
   Department,
   DriverSource,
   EmployeeFull,
+  NewsPost,
   NoteAck,
   PinnedNote,
   ReactionEmoji,
@@ -694,6 +695,66 @@ export async function updatePinnedNote(id: string, patch: Partial<PinnedNoteInpu
 export async function deletePinnedNote(id: string): Promise<void> {
   const { error } = await supabase.from('pinned_notes').delete().eq('id', id)
   if (error) throw error
+}
+
+// =============================================================
+// Bản tin đơn vị (v0.23)
+// =============================================================
+
+export async function listNewsPosts(): Promise<NewsPost[]> {
+  const { data, error } = await supabase
+    .from('news_posts')
+    .select('*')
+    .order('is_pinned', { ascending: false })
+    .order('created_at', { ascending: false })
+  if (error) throw error
+  return (data ?? []) as NewsPost[]
+}
+
+export type NewsPostInput = Pick<NewsPost, 'title' | 'content'> &
+  Partial<Pick<NewsPost, 'cover_path' | 'is_pinned'>>
+
+export async function createNewsPost(input: NewsPostInput): Promise<NewsPost> {
+  const { data, error } = await supabase.from('news_posts').insert(input).select().single()
+  if (error) throw error
+  return data as NewsPost
+}
+
+export async function updateNewsPost(id: string, patch: Partial<NewsPostInput>): Promise<NewsPost> {
+  const { data, error } = await supabase.from('news_posts').update(patch).eq('id', id).select().single()
+  if (error) throw error
+  return data as NewsPost
+}
+
+export async function deleteNewsPost(id: string): Promise<void> {
+  const { error } = await supabase.from('news_posts').delete().eq('id', id)
+  if (error) throw error
+}
+
+const NEWS_BUCKET = 'news-images'
+
+/** Upload ảnh bìa bài viết (admin) — tối đa 5MB. */
+export async function uploadNewsCover(file: File): Promise<string> {
+  if (file.size > ATTACHMENT_MAX_BYTES) {
+    throw new Error(`Ảnh vượt quá 5MB (${(file.size / 1024 / 1024).toFixed(1)}MB).`)
+  }
+  if (!file.type.startsWith('image/')) {
+    throw new Error('Ảnh bìa phải là file hình ảnh.')
+  }
+  const safeName = file.name.replace(/[^\p{L}\p{N}._-]+/gu, '_').slice(0, 120)
+  const path = `covers/${crypto.randomUUID()}-${safeName}`
+  const { error } = await supabase.storage
+    .from(NEWS_BUCKET)
+    .upload(path, file, { contentType: file.type, upsert: false })
+  if (error) throw error
+  return path
+}
+
+/** Signed URL ảnh bìa (1 giờ) — chỉ thành viên đã đăng nhập xem được. */
+export async function getNewsImageUrl(path: string): Promise<string> {
+  const { data, error } = await supabase.storage.from(NEWS_BUCKET).createSignedUrl(path, 3600)
+  if (error) throw error
+  return data.signedUrl
 }
 
 /** Thông tin liên hệ của chính NV (A4) — đọc từ hồ sơ employees (RLS cho đọc dòng của mình). */
