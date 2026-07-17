@@ -205,6 +205,14 @@ CLAUDE.md                     Thông tin nhạy cảm + quy trình (gitignore)
 | 21A | Rà soát toàn bộ mã nguồn + vá bảo mật RPC (012–015) + fix UTC config lương + siết reset lockout + deploy đủ 3 bước (DB/Edge/FE) + commit | ~80% | ✓ XONG |
 | 21B | Nhập dữ liệu TCHC T6-2026: tạo 6 NV mới + update lương (cần CCCD) | — | ⏳ |
 
+### Backlog — TẠM KHÓA, gói vào bản update sau (quyết định 2026-07-17)
+
+> Các mục dưới đây user chủ động hoãn. KHÔNG tự làm/deploy khi chưa có yêu cầu mới.
+
+1. **Nhập dữ liệu TCHC T6-2026** (= dòng 21B ở trên) — chờ user cung cấp danh sách CCCD 6 NV mới.
+2. **3 file mơ hồ ở root** chưa quyết giữ/xoá: `rollback_audit_test.sql` · `update phiên bản.ps1` · `V75_Prompt_Cho_Claude.md` — giữ nguyên hiện trạng.
+3. **Letterhead phiếu lương** còn 2 trường trống trong `src/lib/org.ts`: `address` (địa chỉ đơn vị) + `parentName` (đơn vị chủ quản) — chờ user cung cấp.
+
 ---
 
 ## VII. CHANGELOG VERSION
