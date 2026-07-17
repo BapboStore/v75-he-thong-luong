@@ -1,13 +1,17 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
 import {
   BarChart3, Building2, CalendarCheck, ClipboardCheck, FileText, History,
-  Inbox, LayoutDashboard, LineChart, Settings, ShieldAlert, TrendingUp, Users, Wallet,
+  Inbox, LayoutDashboard, LineChart, MessagesSquare, Settings, ShieldAlert, TrendingUp, Users, Wallet,
 } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
+import { fetchUnreadCounts } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import { ORG } from '@/lib/org'
 import { ROLE_LABEL, type UserRole } from '@/lib/types'
+
+/** Chu kỳ làm mới badge tin nhắn chưa đọc trên menu Trao đổi. */
+const UNREAD_REFRESH_MS = 60_000
 
 interface MenuItem {
   to: string
@@ -18,6 +22,7 @@ interface MenuItem {
 
 const MENU: MenuItem[] = [
   { to: '/',            label: 'Dashboard',          icon: LayoutDashboard, roles: ['user','truong_phong','admin_luong','admin_he_thong'] },
+  { to: '/chat',        label: 'Trao đổi',           icon: MessagesSquare,  roles: ['user','truong_phong','admin_luong','admin_he_thong'] },
   { to: '/income',      label: 'Thu nhập của tôi',    icon: LineChart,       roles: ['user','truong_phong','admin_luong','admin_he_thong'] },
   { to: '/payslip',     label: 'Phiếu lương của tôi', icon: Wallet,         roles: ['user','truong_phong','admin_luong','admin_he_thong'] },
   { to: '/my-attendance', label: 'Chấm công của tôi', icon: CalendarCheck,  roles: ['user','truong_phong','admin_luong','admin_he_thong'] },
@@ -44,12 +49,28 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
   const role = profile?.user.role ?? 'user'
   const visible = MENU.filter(m => m.roles.includes(role))
   const location = useLocation()
+  const [chatUnread, setChatUnread] = useState(0)
 
   // Close sidebar on route change (mobile)
   useEffect(() => {
     onClose?.()
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [location.pathname])
+
+  // Badge tin nhắn chưa đọc trên menu Trao đổi (Module 6 — v0.20)
+  useEffect(() => {
+    if (!profile) return
+    let alive = true
+    const load = () => {
+      fetchUnreadCounts()
+        .then(m => { if (alive) setChatUnread([...m.values()].reduce((s, n) => s + n, 0)) })
+        .catch(() => { /* mạng lỗi — giữ số cũ */ })
+    }
+    load()
+    const t = setInterval(load, UNREAD_REFRESH_MS)
+    return () => { alive = false; clearInterval(t) }
+  // Nạp lại khi đổi trang để badge giảm ngay sau khi đọc trong /chat
+  }, [profile, location.pathname])
 
   return (
     <aside
@@ -88,7 +109,12 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
             )}
           >
             <Icon className="h-4 w-4" />
-            {label}
+            <span className="flex-1">{label}</span>
+            {to === '/chat' && chatUnread > 0 && (
+              <span className="rounded-full bg-destructive px-1.5 py-0.5 text-[11px] font-bold leading-none text-destructive-foreground">
+                {chatUnread > 99 ? '99+' : chatUnread}
+              </span>
+            )}
           </NavLink>
         ))}
       </nav>

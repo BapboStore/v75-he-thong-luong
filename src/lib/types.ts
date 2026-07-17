@@ -323,4 +323,56 @@ export const LOG_ENTITY_TYPES = [
   'attendance_security',
   'attendance_technician',
   'salary_records',
+  'pinned_notes',
+  'users',
 ] as const
+
+// =============================================================
+// Module 6 — Trao đổi nội bộ + Ghi chú ghim (v0.20, migration 019)
+// =============================================================
+
+export interface ChatChannel {
+  id: string
+  code: string
+  name: string
+  type: 'general' | 'department'
+  department_id: string | null
+  is_active: boolean
+}
+
+export interface ChatMessage {
+  id: string
+  channel_id: string
+  sender_id: string
+  /** Snapshot lúc gửi — không join users/employees khi đọc (RLS). */
+  sender_cccd: string | null
+  sender_name: string | null
+  content: string
+  reply_to: string | null
+  created_at: string
+  edited_at: string | null
+  deleted_at: string | null
+}
+
+export type NoteCategory = 'thong_bao' | 'viec_can_lam' | 'lich'
+
+export const NOTE_CATEGORY_LABEL: Record<NoteCategory, string> = {
+  thong_bao: 'Thông báo',
+  viec_can_lam: 'Việc cần làm',
+  lich: 'Lịch',
+}
+
+export interface PinnedNote {
+  id: string
+  scope: 'all' | 'department'
+  department_id: string | null
+  title: string
+  content: string
+  category: NoteCategory
+  priority: number
+  effective_until: string | null
+  created_by: string | null
+  created_by_name: string | null
+  created_at: string
+  updated_at: string
+}

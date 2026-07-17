@@ -19,9 +19,12 @@ import type {
   AttendanceSecurity,
   AttendanceStatus,
   AttendanceTechnician,
+  ChatChannel,
+  ChatMessage,
   Department,
   DriverSource,
   EmployeeFull,
+  PinnedNote,
   SalaryConfig,
   SalaryGrade,
   SalaryRecord,
@@ -465,6 +468,108 @@ export async function fetchPendingApprovals(): Promise<PendingGroup[]> {
     b.month_year.localeCompare(a.month_year)
     || (a.source === 'salary' ? -1 : b.source === 'salary' ? 1 : 0),
   )
+}
+
+// =============================================================
+// Module 6 — Trao đổi nội bộ + Ghi chú ghim (v0.20)
+// =============================================================
+
+export async function listChatChannels(): Promise<ChatChannel[]> {
+  const { data, error } = await supabase
+    .from('chat_channels')
+    .select('*')
+    .order('type', { ascending: true }) // 'department' < 'general'? không — sort client sau
+  if (error) throw error
+  const rows = (data ?? []) as ChatChannel[]
+  // Kênh chung lên đầu, sau đó theo tên phòng
+  return rows.sort((a, b) =>
+    a.type === b.type ? a.name.localeCompare(b.name, 'vi') : a.type === 'general' ? -1 : 1)
+}
+
+const CHAT_PAGE_SIZE = 50
+
+/** Trang tin nhắn mới nhất (hoặc cũ hơn mốc `before`). Trả về theo thứ tự TĂNG dần thời gian. */
+export async function listChatMessages(
+  channel_id: string,
+  before?: string,
+): Promise<{ messages: ChatMessage[]; hasMore: boolean }> {
+  let q = supabase
+    .from('chat_messages')
+    .select('*')
+    .eq('channel_id', channel_id)
+    .order('created_at', { ascending: false })
+    .limit(CHAT_PAGE_SIZE)
+  if (before) q = q.lt('created_at', before)
+  const { data, error } = await q
+  if (error) throw error
+  const rows = (data ?? []) as ChatMessage[]
+  return { messages: rows.reverse(), hasMore: rows.length === CHAT_PAGE_SIZE }
+}
+
+export async function sendChatMessage(channel_id: string, content: string, reply_to?: string): Promise<ChatMessage> {
+  // sender_id/sender_name do trigger chat_fill_sender điền (auth.uid() + snapshot tên)
+  const { data, error } = await supabase
+    .from('chat_messages')
+    .insert({ channel_id, content, reply_to: reply_to ?? null })
+    .select()
+    .single()
+  if (error) throw error
+  return data as ChatMessage
+}
+
+/** Gỡ tin nhắn (soft-delete): của mình ≤15 phút hoặc admin — RPC kiểm tra server-side. */
+export async function deleteChatMessage(id: string): Promise<void> {
+  const { error } = await supabase.rpc('chat_delete_message', { p_id: id })
+  if (error) throw error
+}
+
+/** Đánh dấu đã đọc kênh tới thời điểm hiện tại. */
+export async function markChannelRead(user_id: string, channel_id: string): Promise<void> {
+  const { error } = await supabase
+    .from('chat_reads')
+    .upsert({ user_id, channel_id, last_read_at: new Date().toISOString() })
+  if (error) throw error
+}
+
+/** Số tin chưa đọc theo kênh (badge Sidebar + danh sách kênh). */
+export async function fetchUnreadCounts(): Promise<Map<string, number>> {
+  const { data, error } = await supabase.rpc('chat_unread_counts')
+  if (error) throw error
+  const m = new Map<string, number>()
+  for (const r of (data ?? []) as Array<{ channel_id: string; unread: number }>) {
+    m.set(r.channel_id, Number(r.unread))
+  }
+  return m
+}
+
+export async function listPinnedNotes(): Promise<PinnedNote[]> {
+  const { data, error } = await supabase
+    .from('pinned_notes')
+    .select('*')
+    .order('priority', { ascending: false })
+    .order('created_at', { ascending: false })
+  if (error) throw error
+  return (data ?? []) as PinnedNote[]
+}
+
+export type PinnedNoteInput = Pick<PinnedNote, 'scope' | 'department_id' | 'title' | 'content' | 'category'> &
+  Partial<Pick<PinnedNote, 'priority' | 'effective_until'>>
+
+export async function createPinnedNote(input: PinnedNoteInput): Promise<PinnedNote> {
+  const { data, error } = await supabase.from('pinned_notes').insert(input).select().single()
+  if (error) throw error
+  return data as PinnedNote
+}
+
+export async function updatePinnedNote(id: string, patch: Partial<PinnedNoteInput>): Promise<PinnedNote> {
+  const { data, error } = await supabase.from('pinned_notes').update(patch).eq('id', id).select().single()
+  if (error) throw error
+  return data as PinnedNote
+}
+
+export async function deletePinnedNote(id: string): Promise<void> {
+  const { error } = await supabase.from('pinned_notes').delete().eq('id', id)
+  if (error) throw error
 }
 
 /** Thông tin liên hệ của chính NV (A4) — đọc từ hồ sơ employees (RLS cho đọc dòng của mình). */
