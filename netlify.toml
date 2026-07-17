@@ -21,3 +21,11 @@
     Referrer-Policy          = "strict-origin-when-cross-origin"
     Permissions-Policy       = "camera=(), microphone=(), geolocation=()"
     Strict-Transport-Security = "max-age=63072000; includeSubDomains; preload"
+
+# PWA (v0.21.2): Netlify KHÔNG cho override Content-Type qua headers config —
+# manifest phải dùng đuôi .json để được trả application/json (Chrome chấp nhận).
+# sw.js: no-cache để bản service worker mới được nhận ngay sau mỗi deploy.
+[[headers]]
+  for = "/sw.js"
+  [headers.values]
+    Cache-Control = "no-cache"

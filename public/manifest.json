@@ -3,6 +3,7 @@
   "short_name": "V75 Lương",
   "description": "Hệ thống Quản lý Tiền lương — Trung Tâm Vận Tải Đối Ngoại V75",
   "lang": "vi",
+  "id": "/",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
