@@ -1,0 +1,25 @@
+{
+  "name": "Trung Tâm Vận Tải Đối Ngoại V75 — Hệ thống lương",
+  "short_name": "V75 Lương",
+  "description": "Hệ thống Quản lý Tiền lương — Trung Tâm Vận Tải Đối Ngoại V75",
+  "lang": "vi",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#0ea5e9",
+  "icons": [
+    {
+      "src": "/logo.png",
+      "sizes": "500x500",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/logo.png",
+      "sizes": "500x500",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

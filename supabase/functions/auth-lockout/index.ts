@@ -66,6 +66,31 @@ function lockMinutes(priorLockoutCount: number): number {
 
 type Action = 'check' | 'increment' | 'reset'
 
+/**
+ * D2 (v0.19) — Ghi log đăng nhập vào activity_logs (best-effort, không làm
+ * fail request chính). action='login.users' để LogsPage parse op='login'.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function logLoginEvent(admin: any, u: UserRow, result: 'success' | 'failed' | 'locked', extra: Record<string, unknown> = {}): Promise<void> {
+  try {
+    await admin.from('activity_logs').insert({
+      user_id: u.id,
+      user_cccd: u.cccd,
+      action: 'login.users',
+      entity_type: 'users',
+      entity_id: u.id,
+      old_value: null,
+      new_value: { result, ...extra },
+      description:
+        result === 'success' ? 'Đăng nhập thành công'
+        : result === 'locked' ? 'Đăng nhập sai quá số lần — tài khoản bị khoá'
+        : 'Đăng nhập sai mật khẩu',
+    })
+  } catch {
+    /* bỏ qua lỗi log */
+  }
+}
+
 interface RequestBody {
   action: Action
   cccd: string
@@ -201,6 +226,7 @@ serve(async (req: Request) => {
       if (rErr) {
         return json({ ok: false, error: `Reset thất bại: ${rErr.message}` }, 500)
       }
+      await logLoginEvent(admin, u, 'success')
       return jsonOk({
         locked: false,
         failed_attempts: 0,
@@ -244,6 +270,11 @@ serve(async (req: Request) => {
     if (iErr) {
       return json({ ok: false, error: `Increment thất bại: ${iErr.message}` }, 500)
     }
+
+    await logLoginEvent(admin, u, newLockedUntil !== null ? 'locked' : 'failed', {
+      failed_attempts: newFailed,
+      locked_until: newLockedUntil,
+    })
 
     const lockedNow = newLockedUntil !== null
     return jsonOk({

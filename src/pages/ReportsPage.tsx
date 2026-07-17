@@ -92,8 +92,41 @@ function KpiCard({ icon, label, value, unit, bg = 'bg-card', highlight }: KpiCar
 
 // Main page
 
-type ActiveTab = 'summary' | 'trend'
+type ActiveTab = 'summary' | 'trend' | 'compare'
 const TREND_MONTHS_OPTIONS = [6, 12, 18, 24] as const
+
+/** Tháng liền trước của 'YYYY-MM'. */
+function prevMonthOf(monthYear: string): string {
+  const [y, m] = monthYear.split('-').map(Number)
+  const d = new Date(y, m - 2, 1)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+}
+
+/** Dòng so sánh 2 kỳ theo phòng ban (C1). */
+interface CompareRow {
+  key: string
+  name: string
+  code: string
+  soNVA: number
+  soNVB: number
+  thucLinhA: number
+  thucLinhB: number
+}
+
+function DeltaCell({ a, b, money }: { a: number; b: number; money?: boolean }) {
+  const diff = a - b
+  if (b === 0 && a === 0) return <span className="text-muted-foreground">—</span>
+  const pct = b > 0 ? (diff / b) * 100 : null
+  const cls = diff > 0
+    ? 'text-green-600 dark:text-green-400'
+    : diff < 0 ? 'text-red-600 dark:text-red-400' : 'text-muted-foreground'
+  return (
+    <span className={`font-medium ${cls}`}>
+      {diff > 0 ? '+' : ''}{money ? fmtVNDShort(diff) : diff}
+      {pct !== null && <span className="ml-1 text-xs">({pct > 0 ? '+' : ''}{Math.round(pct)}%)</span>}
+    </span>
+  )
+}
 
 export default function ReportsPage() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('summary')
@@ -113,6 +146,14 @@ export default function ReportsPage() {
   const [trendData, setTrendData] = useState<SalaryTrendPoint[]>([])
   const [trendLoading, setTrendLoading] = useState(false)
   const [trendError, setTrendError] = useState<string | null>(null)
+
+  // Tab "So sánh 2 kỳ" (C1)
+  const [monthA, setMonthA] = useState(currentMonthYear)             // kỳ mới
+  const [monthB, setMonthB] = useState(() => prevMonthOf(currentMonthYear())) // kỳ gốc
+  const [cmpA, setCmpA] = useState<SalaryRecord[]>([])
+  const [cmpB, setCmpB] = useState<SalaryRecord[]>([])
+  const [cmpLoading, setCmpLoading] = useState(false)
+  const [cmpError, setCmpError] = useState<string | null>(null)
 
   const deptMap = useMemo<Map<string, Department>>(() => {
     const m = new Map<string, Department>()
@@ -155,6 +196,86 @@ export default function ReportsPage() {
   useEffect(() => {
     if (activeTab === 'trend') loadTrend()
   }, [activeTab, loadTrend])
+
+  // ─── So sánh 2 kỳ (C1) ─────────────────────────────────────────────────────
+  const loadCompare = useCallback(async () => {
+    setCmpLoading(true); setCmpError(null)
+    try {
+      const [a, b, depts] = await Promise.all([
+        fetchSalaryReport(monthA, null),
+        fetchSalaryReport(monthB, null),
+        departments.length === 0 ? listDepartments() : Promise.resolve(departments),
+      ])
+      setCmpA(a.filter(r => r.status !== 'cancelled'))
+      setCmpB(b.filter(r => r.status !== 'cancelled'))
+      if (departments.length === 0) setDepartments(depts)
+    } catch (err) {
+      setCmpError(err instanceof Error ? err.message : 'Không tải được dữ liệu so sánh.')
+    } finally {
+      setCmpLoading(false)
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [monthA, monthB])
+
+  useEffect(() => {
+    if (activeTab === 'compare') loadCompare()
+  }, [activeTab, loadCompare])
+
+  const compareRows = useMemo<CompareRow[]>(() => {
+    const agg = (recs: SalaryRecord[]) => {
+      const m = new Map<string, { soNV: number; thucLinh: number }>()
+      for (const r of recs) {
+        const cur = m.get(r.department_id) ?? { soNV: 0, thucLinh: 0 }
+        cur.soNV += 1
+        cur.thucLinh += num(r.thuc_linh)
+        m.set(r.department_id, cur)
+      }
+      return m
+    }
+    const a = agg(cmpA), b = agg(cmpB)
+    const keys = new Set([...a.keys(), ...b.keys()])
+    const rows: CompareRow[] = []
+    keys.forEach(k => {
+      const dept = deptMap.get(k)
+      rows.push({
+        key: k,
+        name: dept?.name ?? k,
+        code: dept?.code ?? k,
+        soNVA: a.get(k)?.soNV ?? 0,
+        soNVB: b.get(k)?.soNV ?? 0,
+        thucLinhA: a.get(k)?.thucLinh ?? 0,
+        thucLinhB: b.get(k)?.thucLinh ?? 0,
+      })
+    })
+    return rows.sort((x, y) => x.code.localeCompare(y.code))
+  }, [cmpA, cmpB, deptMap])
+
+  // Top NV biến động nhiều nhất giữa 2 kỳ (theo |chênh lệch tiền|)
+  const topMovers = useMemo(() => {
+    const byEmpB = new Map<string, SalaryRecord>()
+    for (const r of cmpB) {
+      if (!byEmpB.has(r.employee_id) || r.status === 'approved') byEmpB.set(r.employee_id, r)
+    }
+    const seen = new Set<string>()
+    const movers: Array<{ id: string; ho_ten: string; dept: string; a: number; b: number }> = []
+    for (const r of cmpA) {
+      if (seen.has(r.employee_id)) continue
+      seen.add(r.employee_id)
+      const prev = byEmpB.get(r.employee_id)
+      if (!prev) continue
+      movers.push({
+        id: r.employee_id,
+        ho_ten: r.ho_ten,
+        dept: deptMap.get(r.department_id)?.code ?? '',
+        a: num(r.thuc_linh),
+        b: num(prev.thuc_linh),
+      })
+    }
+    return movers
+      .filter(m => m.a !== m.b)
+      .sort((x, y) => Math.abs(y.a - y.b) - Math.abs(x.a - x.b))
+      .slice(0, 10)
+  }, [cmpA, cmpB, deptMap])
 
   const trendChartData = useMemo(() =>
     trendData.map((p) => ({
@@ -317,7 +438,7 @@ export default function ReportsPage() {
 
       {/* Tab switcher */}
       <div className="flex gap-1 border-b">
-        {(['summary', 'trend'] as const).map((tab) => (
+        {(['summary', 'trend', 'compare'] as const).map((tab) => (
           <button
             key={tab}
             onClick={() => setActiveTab(tab)}
@@ -327,7 +448,7 @@ export default function ReportsPage() {
                 : 'border-transparent text-muted-foreground hover:text-foreground'
             }`}
           >
-            {tab === 'summary' ? 'Tổng hợp theo tháng' : 'Xu hướng nhiều tháng'}
+            {tab === 'summary' ? 'Tổng hợp theo tháng' : tab === 'trend' ? 'Xu hướng nhiều tháng' : 'So sánh 2 kỳ'}
           </button>
         ))}
       </div>
@@ -419,6 +540,126 @@ export default function ReportsPage() {
                   </TableBody>
                 </Table>
               </div>
+            </>
+          )}
+        </div>
+      )}
+
+      {/* ─── TAB: So sánh 2 kỳ (C1) ─── */}
+      {activeTab === 'compare' && (
+        <div className="space-y-5">
+          <div className="flex flex-wrap items-end gap-4 rounded-md border bg-card p-4">
+            <div className="space-y-1">
+              <Label htmlFor="cmp_month_b">Kỳ gốc</Label>
+              <Select id="cmp_month_b" value={monthB} onChange={(e) => setMonthB(e.target.value)} className="w-40">
+                {MONTH_OPTIONS.map((m) => <option key={m} value={m}>{m}</option>)}
+              </Select>
+            </div>
+            <div className="pb-2 text-muted-foreground">so với</div>
+            <div className="space-y-1">
+              <Label htmlFor="cmp_month_a">Kỳ mới</Label>
+              <Select id="cmp_month_a" value={monthA} onChange={(e) => setMonthA(e.target.value)} className="w-40">
+                {MONTH_OPTIONS.map((m) => <option key={m} value={m}>{m}</option>)}
+              </Select>
+            </div>
+            <Button variant="outline" onClick={loadCompare} disabled={cmpLoading}>
+              <RotateCw className={`mr-2 h-4 w-4 ${cmpLoading ? 'animate-spin' : ''}`} />
+              Tải lại
+            </Button>
+          </div>
+
+          {cmpError && (
+            <Alert variant="destructive">
+              <AlertTriangle className="h-4 w-4" />
+              <AlertTitle>Lỗi</AlertTitle>
+              <AlertDescription>{cmpError}</AlertDescription>
+            </Alert>
+          )}
+
+          {cmpLoading && <p className="text-sm text-muted-foreground animate-pulse">Đang tải dữ liệu so sánh…</p>}
+
+          {!cmpLoading && compareRows.length === 0 && !cmpError && (
+            <p className="text-sm text-muted-foreground">Cả hai kỳ đều chưa có dữ liệu bảng lương.</p>
+          )}
+
+          {!cmpLoading && compareRows.length > 0 && (
+            <>
+              <div>
+                <h2 className="text-base font-semibold mb-2">Theo phòng ban — {monthB} → {monthA}</h2>
+                <div className="overflow-x-auto">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Phòng ban</TableHead>
+                        <TableHead className="text-right">Số NV {monthB}</TableHead>
+                        <TableHead className="text-right">Số NV {monthA}</TableHead>
+                        <TableHead className="text-right">Thực lĩnh {monthB}</TableHead>
+                        <TableHead className="text-right">Thực lĩnh {monthA}</TableHead>
+                        <TableHead className="text-right">Chênh lệch</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {compareRows.map(row => (
+                        <TableRow key={row.key}>
+                          <TableCell>
+                            <div className="font-medium">{row.name}</div>
+                            <div className="text-xs text-muted-foreground">{row.code}</div>
+                          </TableCell>
+                          <TableCell className="text-right">{row.soNVB}</TableCell>
+                          <TableCell className="text-right">{row.soNVA}</TableCell>
+                          <TableCell className="text-right text-sm">{fmtVND(row.thucLinhB)}</TableCell>
+                          <TableCell className="text-right text-sm">{fmtVND(row.thucLinhA)}</TableCell>
+                          <TableCell className="text-right text-sm"><DeltaCell a={row.thucLinhA} b={row.thucLinhB} money /></TableCell>
+                        </TableRow>
+                      ))}
+                      <TableRow className="bg-muted/50 font-bold border-t-2">
+                        <TableCell>TỔNG CỘNG</TableCell>
+                        <TableCell className="text-right">{compareRows.reduce((s, r) => s + r.soNVB, 0)}</TableCell>
+                        <TableCell className="text-right">{compareRows.reduce((s, r) => s + r.soNVA, 0)}</TableCell>
+                        <TableCell className="text-right">{fmtVND(compareRows.reduce((s, r) => s + r.thucLinhB, 0))}</TableCell>
+                        <TableCell className="text-right">{fmtVND(compareRows.reduce((s, r) => s + r.thucLinhA, 0))}</TableCell>
+                        <TableCell className="text-right">
+                          <DeltaCell
+                            a={compareRows.reduce((s, r) => s + r.thucLinhA, 0)}
+                            b={compareRows.reduce((s, r) => s + r.thucLinhB, 0)}
+                            money
+                          />
+                        </TableCell>
+                      </TableRow>
+                    </TableBody>
+                  </Table>
+                </div>
+              </div>
+
+              {topMovers.length > 0 && (
+                <div>
+                  <h2 className="text-base font-semibold mb-2">Top nhân viên biến động nhiều nhất</h2>
+                  <div className="overflow-x-auto">
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Nhân viên</TableHead>
+                          <TableHead>Phòng</TableHead>
+                          <TableHead className="text-right">Thực lĩnh {monthB}</TableHead>
+                          <TableHead className="text-right">Thực lĩnh {monthA}</TableHead>
+                          <TableHead className="text-right">Chênh lệch</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {topMovers.map(m => (
+                          <TableRow key={m.id}>
+                            <TableCell className="font-medium">{m.ho_ten}</TableCell>
+                            <TableCell className="text-xs text-muted-foreground">{m.dept}</TableCell>
+                            <TableCell className="text-right text-sm">{fmtVND(m.b)}</TableCell>
+                            <TableCell className="text-right text-sm">{fmtVND(m.a)}</TableCell>
+                            <TableCell className="text-right text-sm"><DeltaCell a={m.a} b={m.b} money /></TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </div>
+                </div>
+              )}
             </>
           )}
         </div>

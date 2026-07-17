@@ -424,6 +424,49 @@ export async function listMySalaryRecords(employee_id: string): Promise<SalaryRe
   return (data ?? []) as SalaryRecord[]
 }
 
+/** C3 — Tổng hợp các mục đang chờ duyệt (chấm công pending + bảng lương pending). */
+export interface PendingGroup {
+  department_id: string
+  month_year: string
+  count: number
+  /** Với chấm công: khối nguồn. Với lương: 'salary'. */
+  source: 'office' | 'security' | 'technician' | 'driver' | 'salary'
+}
+
+export async function fetchPendingApprovals(): Promise<PendingGroup[]> {
+  const att = (table: string) =>
+    supabase.from(table).select('department_id, month_year').eq('status', 'pending')
+  const [off, sec, tech, drv, sal] = await Promise.all([
+    att('attendance_office'),
+    att('attendance_security'),
+    att('attendance_technician'),
+    att('attendance_driver'),
+    supabase.from('salary_records').select('department_id, month_year').eq('status', 'pending'),
+  ])
+  const err = off.error || sec.error || tech.error || drv.error || sal.error
+  if (err) throw err
+
+  const groups = new Map<string, PendingGroup>()
+  const add = (rows: Array<{ department_id: string; month_year: string }> | null, source: PendingGroup['source']) => {
+    for (const r of rows ?? []) {
+      const key = `${source}|${r.department_id}|${r.month_year}`
+      const g = groups.get(key)
+      if (g) g.count += 1
+      else groups.set(key, { department_id: r.department_id, month_year: r.month_year, count: 1, source })
+    }
+  }
+  add(off.data, 'office')
+  add(sec.data, 'security')
+  add(tech.data, 'technician')
+  add(drv.data, 'driver')
+  add(sal.data, 'salary')
+  // Tháng mới nhất trước, trong cùng tháng thì lương trước chấm công
+  return [...groups.values()].sort((a, b) =>
+    b.month_year.localeCompare(a.month_year)
+    || (a.source === 'salary' ? -1 : b.source === 'salary' ? 1 : 0),
+  )
+}
+
 /** Thông tin liên hệ của chính NV (A4) — đọc từ hồ sơ employees (RLS cho đọc dòng của mình). */
 export async function getMyContact(
   employee_id: string,

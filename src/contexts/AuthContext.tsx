@@ -316,6 +316,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const signOut = useCallback(async () => {
+    // D2 — ghi log đăng xuất (best-effort, phải gọi TRƯỚC khi huỷ session)
+    try { await supabase.rpc('log_my_logout') } catch { /* bỏ qua lỗi log */ }
     await supabase.auth.signOut({ scope: 'local' }).catch(() => {})
     writeCachedProfile(null)
     setProfile(null); setSession(null)

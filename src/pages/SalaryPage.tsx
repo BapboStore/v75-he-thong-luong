@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
-  BarChart3, Calculator, CheckCircle2, Download, FileSpreadsheet, Pencil, RotateCcw, Save, Send, Trash2, XCircle,
+  AlertTriangle, BarChart3, Calculator, CheckCircle2, Download, FileSpreadsheet, Pencil, RotateCcw, Save, Send, Trash2, XCircle,
 } from 'lucide-react'
 import { exportSalaryToExcel } from '@/lib/excel'
 import { Button } from '@/components/ui/button'
@@ -47,6 +47,16 @@ function thisMonth(): string {
   return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2, '0')}`
 }
 
+/** Tháng liền trước của 'YYYY-MM'. */
+function prevMonthOf(monthYear: string): string {
+  const [y, m] = monthYear.split('-').map(Number)
+  const d = new Date(y, m - 2, 1) // m-1 là tháng hiện tại (0-index) → m-2 là tháng trước
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+}
+
+/** Ngưỡng biến động thực lĩnh so tháng trước để cảnh báo soát lại (C2). */
+const ANOMALY_PCT = 30
+
 function StatusBadge({ status }: { status: SalaryRecordStatus }) {
   const variant: 'secondary' | 'warning' | 'success' | 'destructive' = (
     status === 'draft' ? 'secondary' :
@@ -63,6 +73,7 @@ export default function SalaryPage() {
   const [grades, setGrades] = useState<SalaryGrade[]>([])
   const [config, setConfig] = useState<SalaryConfig | null>(null)
   const [records, setRecords] = useState<SalaryRecord[]>([])
+  const [prevRecords, setPrevRecords] = useState<SalaryRecord[]>([])
 
   const [deptId, setDeptId] = useState<string>('')
   const [monthYear, setMonthYear] = useState<string>(thisMonth())
@@ -126,12 +137,15 @@ export default function SalaryPage() {
     if (!deptId || !monthYear) return
     setError(null); setInfo(null); setBusy(true)
     try {
-      const [cfg, recs] = await Promise.all([
+      const [cfg, recs, prevRecs] = await Promise.all([
         getActiveSalaryConfig(monthYear),
         listSalaryRecords(deptId, monthYear),
+        // Tháng liền trước — dùng phát hiện biến động bất thường (C2)
+        listSalaryRecords(deptId, prevMonthOf(monthYear)).catch(() => [] as SalaryRecord[]),
       ])
       setConfig(cfg)
       setRecords(recs)
+      setPrevRecords(prevRecs)
       // Khôi phục adjustments từ raw_data nếu có
       const m: AdjMap = {}
       for (const r of recs) {
@@ -169,6 +183,28 @@ export default function SalaryPage() {
     for (const r of records) m.set(r.employee_id, r)
     return m
   }, [records])
+
+  // C2 — Biến động thực lĩnh so tháng liền trước (ưu tiên bản approved của tháng trước).
+  // employee_id → % thay đổi; chỉ giữ các NV vượt ngưỡng ±ANOMALY_PCT.
+  const anomalyByEmp = useMemo(() => {
+    const prevByEmp = new Map<string, number>()
+    for (const p of prevRecords) {
+      if (p.status === 'cancelled') continue
+      // approved đè lên các trạng thái khác nếu NV có nhiều bản
+      if (!prevByEmp.has(p.employee_id) || p.status === 'approved') {
+        prevByEmp.set(p.employee_id, Number(p.thuc_linh ?? 0))
+      }
+    }
+    const m = new Map<string, number>()
+    for (const r of records) {
+      if (r.status === 'cancelled') continue
+      const prev = prevByEmp.get(r.employee_id)
+      if (prev === undefined || prev <= 0) continue // NV mới / tháng trước không lương → không so
+      const pct = ((Number(r.thuc_linh ?? 0) - prev) / prev) * 100
+      if (Math.abs(pct) >= ANOMALY_PCT) m.set(r.employee_id, pct)
+    }
+    return m
+  }, [records, prevRecords])
 
   // Tính lương live cho hiển thị (không lưu)
   const computeForEmp = async (emp: EmployeeFull): Promise<PayrollRecord | null> => {
@@ -442,6 +478,17 @@ export default function SalaryPage() {
         </Button>
       </div>
 
+      {/* C2 — Cảnh báo biến động bất thường trước khi duyệt */}
+      {anomalyByEmp.size > 0 && (
+        <Alert variant="warning">
+          <AlertTriangle className="h-4 w-4" />
+          <AlertTitle>Có {anomalyByEmp.size} nhân viên biến động thực lĩnh ≥ {ANOMALY_PCT}% so với tháng trước</AlertTitle>
+          <AlertDescription>
+            Các dòng được tô vàng bên dưới. Nên kiểm tra lại chấm công / điều chỉnh trước khi gửi duyệt hoặc duyệt.
+          </AlertDescription>
+        </Alert>
+      )}
+
       <Table>
         <TableHeader>
           <TableRow>
@@ -466,10 +513,18 @@ export default function SalaryPage() {
             </TableEmpty>
           ) : records.map(r => {
             const lcbThang = (Number(r.he_so_bac ?? 0)) * Number(r.luong_co_so ?? 0)
+            const anomalyPct = anomalyByEmp.get(r.employee_id)
             return (
-              <TableRow key={r.id}>
+              <TableRow key={r.id} className={anomalyPct !== undefined ? 'bg-amber-50 dark:bg-amber-950/30' : undefined}>
                 <TableCell className="font-medium whitespace-nowrap">
-                  <div>{r.ho_ten}</div>
+                  <div className="flex items-center gap-1.5">
+                    {r.ho_ten}
+                    {anomalyPct !== undefined && (
+                      <span title={`Thực lĩnh ${anomalyPct > 0 ? 'tăng' : 'giảm'} ${Math.abs(Math.round(anomalyPct))}% so với tháng trước`}>
+                        <AlertTriangle className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
+                      </span>
+                    )}
+                  </div>
                   <div className="text-xs text-muted-foreground font-mono">{r.cccd}</div>
                 </TableCell>
                 <TableCell className="text-xs whitespace-nowrap">
@@ -480,7 +535,14 @@ export default function SalaryPage() {
                 <TableCell className="text-right font-mono text-xs">{fmtVND(Number(r.tong_khong_ct ?? 0))}</TableCell>
                 <TableCell className="text-right font-mono text-xs">{fmtVND(Number(r.trich_nld ?? 0))}</TableCell>
                 <TableCell className="text-right font-mono text-xs">{fmtVND(Number(r.thue_tncn ?? 0))}</TableCell>
-                <TableCell className="text-right font-mono text-xs font-semibold">{fmtVND(Number(r.thuc_linh ?? 0))}</TableCell>
+                <TableCell className="text-right font-mono text-xs font-semibold">
+                  {fmtVND(Number(r.thuc_linh ?? 0))}
+                  {anomalyPct !== undefined && (
+                    <div className="font-sans font-medium text-[11px] text-amber-600 dark:text-amber-400">
+                      {anomalyPct > 0 ? '▲ +' : '▼ '}{Math.round(anomalyPct)}% so tháng trước
+                    </div>
+                  )}
+                </TableCell>
                 <TableCell><StatusBadge status={r.status} /></TableCell>
                 <TableCell>
                   {r.status !== 'approved' && (

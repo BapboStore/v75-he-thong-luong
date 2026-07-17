@@ -42,6 +42,8 @@ export interface AppUser {
   must_change_password: boolean
   failed_attempts: number
   locked_until: string | null
+  /** Số lần bị khoá lũy tích (escalated lockout — migration 009). */
+  lockout_count?: number | null
   is_active: boolean
   last_login_at: string | null
 }

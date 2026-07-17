@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
 import {
   BarChart3, Building2, CalendarCheck, ClipboardCheck, FileText, History,
-  LayoutDashboard, LineChart, Settings, TrendingUp, Users, Wallet,
+  Inbox, LayoutDashboard, LineChart, Settings, ShieldAlert, TrendingUp, Users, Wallet,
 } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 import { cn } from '@/lib/utils'
@@ -23,11 +23,13 @@ const MENU: MenuItem[] = [
   { to: '/my-attendance', label: 'Chấm công của tôi', icon: CalendarCheck,  roles: ['user','truong_phong','admin_luong','admin_he_thong'] },
   { to: '/attendance',  label: 'Chấm công',          icon: ClipboardCheck,  roles: ['truong_phong','admin_luong','admin_he_thong'] },
   { to: '/salary',      label: 'Bảng lương',         icon: BarChart3,       roles: ['truong_phong','admin_luong','admin_he_thong'] },
+  { to: '/approvals',   label: 'Chờ duyệt',          icon: Inbox,           roles: ['admin_luong','admin_he_thong'] },
   { to: '/employees',   label: 'Nhân viên',          icon: Users,           roles: ['admin_luong','admin_he_thong'] },
   { to: '/promotions',  label: 'Nâng bậc TNVK',      icon: TrendingUp,      roles: ['admin_luong','admin_he_thong'] },
   { to: '/departments', label: 'Phòng ban',          icon: Building2,       roles: ['admin_luong','admin_he_thong'] },
   { to: '/reports',     label: 'Báo cáo / Xuất file', icon: FileText,       roles: ['admin_luong','admin_he_thong'] },
   { to: '/users',       label: 'Tài khoản & Phân quyền', icon: Users,       roles: ['admin_he_thong'] },
+  { to: '/security',    label: 'An ninh tài khoản',   icon: ShieldAlert,     roles: ['admin_he_thong'] },
   { to: '/logs',        label: 'Nhật ký hoạt động',   icon: History,         roles: ['admin_he_thong'] },
   { to: '/config',      label: 'Cấu hình hệ thống',   icon: Settings,        roles: ['admin_he_thong'] },
 ]
