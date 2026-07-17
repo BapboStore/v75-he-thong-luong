@@ -21,10 +21,13 @@ import type {
   AttendanceTechnician,
   ChatChannel,
   ChatMessage,
+  ChatReaction,
   Department,
   DriverSource,
   EmployeeFull,
+  NoteAck,
   PinnedNote,
+  ReactionEmoji,
   SalaryConfig,
   SalaryGrade,
   SalaryRecord,
@@ -542,6 +545,127 @@ export async function fetchUnreadCounts(): Promise<Map<string, number>> {
   return m
 }
 
+// ── GĐ2: sửa tin · reaction · tìm kiếm · đính kèm · xác nhận ghim ──────────
+
+/** Sửa tin nhắn của chính mình trong 15 phút (RPC kiểm tra server-side). */
+export async function editChatMessage(id: string, content: string): Promise<void> {
+  const { error } = await supabase.rpc('chat_edit_message', { p_id: id, p_content: content })
+  if (error) throw error
+}
+
+/** Reactions của một trang tin nhắn đang hiển thị. */
+export async function listChatReactions(messageIds: string[]): Promise<ChatReaction[]> {
+  if (messageIds.length === 0) return []
+  const { data, error } = await supabase
+    .from('chat_reactions')
+    .select('*')
+    .in('message_id', messageIds)
+  if (error) throw error
+  return (data ?? []) as ChatReaction[]
+}
+
+export async function addReaction(message_id: string, emoji: ReactionEmoji): Promise<void> {
+  // user_id/user_name/channel_id do trigger chat_reactions_fill điền
+  const { error } = await supabase.from('chat_reactions').insert({ message_id, emoji })
+  if (error && !error.message.includes('duplicate')) throw error
+}
+
+export async function removeReaction(message_id: string, user_id: string, emoji: ReactionEmoji): Promise<void> {
+  const { error } = await supabase
+    .from('chat_reactions')
+    .delete()
+    .eq('message_id', message_id)
+    .eq('user_id', user_id)
+    .eq('emoji', emoji)
+  if (error) throw error
+}
+
+/** Tìm kiếm tin nhắn trong kênh (ilike, 30 kết quả mới nhất). */
+export async function searchChatMessages(channel_id: string, term: string): Promise<ChatMessage[]> {
+  const { data, error } = await supabase
+    .from('chat_messages')
+    .select('*')
+    .eq('channel_id', channel_id)
+    .is('deleted_at', null)
+    .ilike('content', `%${term}%`)
+    .order('created_at', { ascending: false })
+    .limit(30)
+  if (error) throw error
+  return (data ?? []) as ChatMessage[]
+}
+
+const ATTACHMENT_BUCKET = 'chat-attachments'
+export const ATTACHMENT_MAX_BYTES = 5 * 1024 * 1024
+
+export interface UploadedAttachment {
+  path: string
+  name: string
+  type: string
+  size: number
+}
+
+/** Tải file đính kèm lên bucket riêng tư (đường dẫn <channel_id>/<uuid>-<tên>). */
+export async function uploadChatAttachment(channel_id: string, file: File): Promise<UploadedAttachment> {
+  if (file.size > ATTACHMENT_MAX_BYTES) {
+    throw new Error(`File vượt quá 5MB (${(file.size / 1024 / 1024).toFixed(1)}MB).`)
+  }
+  const safeName = file.name.replace(/[^\p{L}\p{N}._-]+/gu, '_').slice(0, 120)
+  const path = `${channel_id}/${crypto.randomUUID()}-${safeName}`
+  const { error } = await supabase.storage
+    .from(ATTACHMENT_BUCKET)
+    .upload(path, file, { contentType: file.type || 'application/octet-stream', upsert: false })
+  if (error) throw error
+  return { path, name: file.name, type: file.type || 'application/octet-stream', size: file.size }
+}
+
+/** URL tải file (signed, 1 giờ) — storage RLS chỉ cho thành viên kênh. */
+export async function getAttachmentUrl(path: string): Promise<string> {
+  const { data, error } = await supabase.storage.from(ATTACHMENT_BUCKET).createSignedUrl(path, 3600)
+  if (error) throw error
+  return data.signedUrl
+}
+
+/** Gửi tin nhắn kèm file đã upload. */
+export async function sendChatMessageWithAttachment(
+  channel_id: string,
+  content: string,
+  att: UploadedAttachment,
+  reply_to?: string,
+): Promise<ChatMessage> {
+  const { data, error } = await supabase
+    .from('chat_messages')
+    .insert({
+      channel_id,
+      content,
+      reply_to: reply_to ?? null,
+      attachment_path: att.path,
+      attachment_name: att.name,
+      attachment_type: att.type,
+      attachment_size: att.size,
+    })
+    .select()
+    .single()
+  if (error) throw error
+  return data as ChatMessage
+}
+
+/** Xác nhận đã đọc ghi chú ghim (vĩnh viễn — không bỏ xác nhận). */
+export async function ackNote(note_id: string): Promise<void> {
+  const { error } = await supabase.from('note_acks').insert({ note_id })
+  if (error && !error.message.includes('duplicate')) throw error
+}
+
+export async function listNoteAcks(noteIds: string[]): Promise<NoteAck[]> {
+  if (noteIds.length === 0) return []
+  const { data, error } = await supabase
+    .from('note_acks')
+    .select('*')
+    .in('note_id', noteIds)
+    .order('ack_at', { ascending: true })
+  if (error) throw error
+  return (data ?? []) as NoteAck[]
+}
+
 export async function listPinnedNotes(): Promise<PinnedNote[]> {
   const { data, error } = await supabase
     .from('pinned_notes')
@@ -553,7 +677,7 @@ export async function listPinnedNotes(): Promise<PinnedNote[]> {
 }
 
 export type PinnedNoteInput = Pick<PinnedNote, 'scope' | 'department_id' | 'title' | 'content' | 'category'> &
-  Partial<Pick<PinnedNote, 'priority' | 'effective_until'>>
+  Partial<Pick<PinnedNote, 'priority' | 'effective_until' | 'require_ack'>>
 
 export async function createPinnedNote(input: PinnedNoteInput): Promise<PinnedNote> {
   const { data, error } = await supabase.from('pinned_notes').insert(input).select().single()

@@ -1,15 +1,16 @@
 /**
- * /chat — Trao đổi nội bộ + Ghi chú ghim (Module 6 GĐ1 — v0.20, migration 019).
+ * /chat — Trao đổi nội bộ + Ghi chú ghim (Module 6 — v0.21).
  *
- * 3 vùng: danh sách kênh · luồng tin nhắn (Supabase Realtime) · ghim của kênh.
- * - Kênh: "Toàn đơn vị" + kênh phòng ban (RLS quyết định ai thấy kênh nào).
- * - Tin mới đẩy realtime; có polling 30s dự phòng khi mất kết nối.
- * - Gỡ tin: của mình ≤15 phút hoặc admin (RPC kiểm tra server-side).
- * - Ghim: truong_phong (phòng mình) + admin; hiện cột phải, ưu tiên cao lên đầu.
+ * GĐ1 (migration 019): kênh chung + kênh phòng ban, tin nhắn realtime,
+ *   ghim phân loại, badge chưa đọc, gỡ tin ≤15′/admin.
+ * GĐ2 (migration 020): trả lời trích dẫn, reaction 👍❤️✅😄, sửa tin ≤15′,
+ *   tìm kiếm trong kênh, đính kèm ảnh/file 5MB (bucket riêng tư, signed URL),
+ *   ghim "yêu cầu xác nhận đã đọc" + danh sách ai đã xác nhận.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  Hash, Megaphone, Pin, PinOff, Plus, RotateCw, Send, Trash2, X,
+  Check, CornerUpLeft, Download, FileText, Hash, ImageIcon, Megaphone,
+  Paperclip, Pencil, Pin, PinOff, Plus, RotateCw, Search, Send, Trash2, X,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -25,13 +26,17 @@ import {
 import { useAuth } from '@/contexts/AuthContext'
 import { supabase } from '@/lib/supabase'
 import {
-  createPinnedNote, deleteChatMessage, deletePinnedNote, fetchUnreadCounts,
-  listChatChannels, listChatMessages, listPinnedNotes, markChannelRead,
-  sendChatMessage, updatePinnedNote, type PinnedNoteInput,
+  ackNote, addReaction, createPinnedNote, deleteChatMessage, deletePinnedNote,
+  editChatMessage, fetchUnreadCounts, getAttachmentUrl, listChatChannels,
+  listChatMessages, listChatReactions, listNoteAcks, listPinnedNotes,
+  markChannelRead, removeReaction, searchChatMessages, sendChatMessage,
+  sendChatMessageWithAttachment, updatePinnedNote, uploadChatAttachment,
+  ATTACHMENT_MAX_BYTES, type PinnedNoteInput,
 } from '@/lib/api'
 import {
-  NOTE_CATEGORY_LABEL,
-  type ChatChannel, type ChatMessage, type NoteCategory, type PinnedNote,
+  NOTE_CATEGORY_LABEL, REACTION_EMOJIS,
+  type ChatChannel, type ChatMessage, type ChatReaction, type NoteAck,
+  type NoteCategory, type PinnedNote, type ReactionEmoji,
 } from '@/lib/types'
 
 const POLL_MS = 30_000
@@ -45,7 +50,6 @@ function fmtMsgTime(iso: string): string {
   return sameDay ? hm : `${d.toLocaleDateString('vi-VN')} ${hm}`
 }
 
-/** Chữ cái đầu của tên (avatar). */
 function initials(name: string | null): string {
   if (!name) return '?'
   const parts = name.trim().split(/\s+/)
@@ -54,10 +58,59 @@ function initials(name: string | null): string {
   return (first + last).toUpperCase() || '?'
 }
 
+function fmtSize(bytes: number | null): string {
+  const b = bytes ?? 0
+  if (b >= 1024 * 1024) return (b / 1024 / 1024).toFixed(1) + ' MB'
+  if (b >= 1024) return Math.round(b / 1024) + ' KB'
+  return b + ' B'
+}
+
 const CATEGORY_BADGE: Record<NoteCategory, 'info' | 'warning' | 'success'> = {
   thong_bao: 'info',
   viec_can_lam: 'warning',
   lich: 'success',
+}
+
+// ─── Đính kèm trong tin nhắn (signed URL lazy) ───────────────────────────────
+
+function AttachmentView({ m }: { m: ChatMessage }) {
+  const [url, setUrl] = useState<string | null>(null)
+  const [failed, setFailed] = useState(false)
+  const isImage = (m.attachment_type ?? '').startsWith('image/')
+
+  useEffect(() => {
+    let alive = true
+    if (!m.attachment_path) return
+    getAttachmentUrl(m.attachment_path)
+      .then(u => { if (alive) setUrl(u) })
+      .catch(() => { if (alive) setFailed(true) })
+    return () => { alive = false }
+  }, [m.attachment_path])
+
+  if (!m.attachment_path) return null
+  if (failed) return <div className="mt-1 text-xs text-muted-foreground">Không tải được file đính kèm.</div>
+
+  if (isImage) {
+    return url ? (
+      <a href={url} target="_blank" rel="noreferrer" className="mt-1 block">
+        <img src={url} alt={m.attachment_name ?? 'ảnh'} className="max-h-56 max-w-full rounded-md border object-contain" />
+      </a>
+    ) : (
+      <Skeleton className="mt-1 h-32 w-48 rounded-md" />
+    )
+  }
+  return (
+    <a
+      href={url ?? '#'}
+      target="_blank" rel="noreferrer"
+      className={`mt-1 inline-flex items-center gap-2 rounded-md border bg-background px-3 py-2 text-sm hover:bg-accent ${url ? '' : 'pointer-events-none opacity-60'}`}
+    >
+      <FileText className="h-4 w-4 text-primary" />
+      <span className="max-w-[220px] truncate">{m.attachment_name ?? 'file'}</span>
+      <span className="text-xs text-muted-foreground">{fmtSize(m.attachment_size)}</span>
+      <Download className="h-3.5 w-3.5 text-muted-foreground" />
+    </a>
+  )
 }
 
 // ─── Dialog tạo/sửa ghi chú ghim ─────────────────────────────────────────────
@@ -76,6 +129,7 @@ function NoteDialog({ channel, editing, canPinAll, onClose, onSaved }: NoteDialo
   const [content, setContent] = useState(editing?.content ?? '')
   const [category, setCategory] = useState<NoteCategory>(editing?.category ?? 'thong_bao')
   const [until, setUntil] = useState(editing?.effective_until ?? '')
+  const [requireAck, setRequireAck] = useState(editing?.require_ack ?? false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -90,6 +144,7 @@ function NoteDialog({ channel, editing, canPinAll, onClose, onSaved }: NoteDialo
         content: content.trim(),
         category,
         effective_until: until || null,
+        require_ack: requireAck,
       }
       if (editing) await updatePinnedNote(editing.id, input)
       else await createPinnedNote(input)
@@ -140,6 +195,15 @@ function NoteDialog({ channel, editing, canPinAll, onClose, onSaved }: NoteDialo
               <Input id="note_until" type="date" value={until} onChange={e => setUntil(e.target.value)} />
             </div>
           </div>
+          <label className="flex cursor-pointer items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={requireAck}
+              onChange={e => setRequireAck(e.target.checked)}
+              className="h-4 w-4 rounded border-input accent-[hsl(var(--primary))]"
+            />
+            Yêu cầu thành viên bấm "Xác nhận đã đọc" (bạn sẽ thấy danh sách ai đã xác nhận)
+          </label>
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose} disabled={busy}>Huỷ</Button>
@@ -164,8 +228,10 @@ export default function ChatPage() {
   const [channels, setChannels] = useState<ChatChannel[]>([])
   const [activeId, setActiveId] = useState<string>('')
   const [messages, setMessages] = useState<ChatMessage[]>([])
+  const [reactions, setReactions] = useState<ChatReaction[]>([])
   const [hasMore, setHasMore] = useState(false)
   const [notes, setNotes] = useState<PinnedNote[]>([])
+  const [acks, setAcks] = useState<NoteAck[]>([])
   const [unread, setUnread] = useState<Map<string, number>>(new Map())
 
   const [loading, setLoading] = useState(true)
@@ -173,16 +239,49 @@ export default function ChatPage() {
   const [error, setError] = useState<string | null>(null)
   const [draft, setDraft] = useState('')
   const [sending, setSending] = useState(false)
+  const [replyTo, setReplyTo] = useState<ChatMessage | null>(null)
+  const [editingMsg, setEditingMsg] = useState<ChatMessage | null>(null)
+  const [pendingFile, setPendingFile] = useState<File | null>(null)
+  const [searchTerm, setSearchTerm] = useState('')
+  const [searchResults, setSearchResults] = useState<ChatMessage[] | null>(null)
+  const [searching, setSearching] = useState(false)
+  const [showSearch, setShowSearch] = useState(false)
   const [showPinsMobile, setShowPinsMobile] = useState(false)
   const [noteDialog, setNoteDialog] = useState<{ open: boolean; editing: PinnedNote | null }>({ open: false, editing: null })
+  const [ackListNote, setAckListNote] = useState<PinnedNote | null>(null)
 
   const listRef = useRef<HTMLDivElement>(null)
+  const fileRef = useRef<HTMLInputElement>(null)
   const activeIdRef = useRef(activeId)
   activeIdRef.current = activeId
 
   const active = useMemo(() => channels.find(c => c.id === activeId) ?? null, [channels, activeId])
+  const msgById = useMemo(() => {
+    const m = new Map<string, ChatMessage>()
+    for (const x of messages) m.set(x.id, x)
+    return m
+  }, [messages])
 
-  // Ghim hiển thị cho kênh đang mở: toàn đơn vị luôn hiện; ghim phòng chỉ ở kênh phòng đó.
+  const reactionsByMsg = useMemo(() => {
+    const m = new Map<string, ChatReaction[]>()
+    for (const r of reactions) {
+      const arr = m.get(r.message_id) ?? []
+      arr.push(r)
+      m.set(r.message_id, arr)
+    }
+    return m
+  }, [reactions])
+
+  const acksByNote = useMemo(() => {
+    const m = new Map<string, NoteAck[]>()
+    for (const a of acks) {
+      const arr = m.get(a.note_id) ?? []
+      arr.push(a)
+      m.set(a.note_id, arr)
+    }
+    return m
+  }, [acks])
+
   const activeNotes = useMemo(() => {
     if (!active) return []
     const today = new Date().toISOString().slice(0, 10)
@@ -205,17 +304,23 @@ export default function ChatPage() {
     })
   }, [])
 
-  // ── Nạp ban đầu: kênh + ghim + unread ──────────────────────────────────────
+  // ── Nạp ban đầu ────────────────────────────────────────────────────────────
+  const refreshNotesAndAcks = useCallback(async () => {
+    try {
+      const ns = await listPinnedNotes()
+      setNotes(ns)
+      setAcks(await listNoteAcks(ns.filter(n => n.require_ack).map(n => n.id)))
+    } catch { /* giữ dữ liệu cũ */ }
+  }, [])
+
   useEffect(() => {
     (async () => {
       setLoading(true); setError(null)
       try {
-        const [chs, ns, un] = await Promise.all([
-          listChatChannels(), listPinnedNotes(), fetchUnreadCounts(),
-        ])
+        const [chs, un] = await Promise.all([listChatChannels(), fetchUnreadCounts()])
         setChannels(chs)
-        setNotes(ns)
         setUnread(un)
+        await refreshNotesAndAcks()
         if (chs.length > 0) setActiveId(prev => prev || chs[0].id)
       } catch (e) {
         setError(e instanceof Error ? e.message : 'Không tải được dữ liệu trao đổi.')
@@ -223,9 +328,9 @@ export default function ChatPage() {
         setLoading(false)
       }
     })()
-  }, [])
+  }, [refreshNotesAndAcks])
 
-  // ── Đổi kênh: nạp tin nhắn + đánh dấu đã đọc ───────────────────────────────
+  // ── Đổi kênh: nạp tin + reactions + đánh dấu đọc ───────────────────────────
   const loadMessages = useCallback(async (channelId: string) => {
     setLoadingMsgs(true)
     try {
@@ -233,6 +338,7 @@ export default function ChatPage() {
       if (activeIdRef.current !== channelId) return
       setMessages(msgs)
       setHasMore(more)
+      setReactions(await listChatReactions(msgs.map(m => m.id)))
       scrollToBottom()
       if (userId) {
         void markChannelRead(userId, channelId).then(() =>
@@ -246,10 +352,14 @@ export default function ChatPage() {
   }, [userId, scrollToBottom])
 
   useEffect(() => {
-    if (activeId) void loadMessages(activeId)
+    if (activeId) {
+      setReplyTo(null); setEditingMsg(null); setPendingFile(null)
+      setSearchResults(null); setSearchTerm(''); setShowSearch(false)
+      void loadMessages(activeId)
+    }
   }, [activeId, loadMessages])
 
-  // ── Realtime: tin mới / tin bị gỡ trong kênh đang mở ───────────────────────
+  // ── Realtime: tin nhắn + reactions của kênh đang mở ────────────────────────
   useEffect(() => {
     if (!activeId) return
     const ch = supabase
@@ -268,24 +378,39 @@ export default function ChatPage() {
           const msg = payload.new as ChatMessage
           setMessages(prev => prev.map(m => m.id === msg.id ? msg : m))
         })
+      .on('postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'chat_reactions', filter: `channel_id=eq.${activeId}` },
+        (payload) => {
+          const r = payload.new as ChatReaction
+          setReactions(prev =>
+            prev.some(x => x.message_id === r.message_id && x.user_id === r.user_id && x.emoji === r.emoji)
+              ? prev : [...prev, r])
+        })
+      .on('postgres_changes',
+        { event: 'DELETE', schema: 'public', table: 'chat_reactions', filter: `channel_id=eq.${activeId}` },
+        (payload) => {
+          const r = payload.old as Partial<ChatReaction>
+          setReactions(prev => prev.filter(x =>
+            !(x.message_id === r.message_id && x.user_id === r.user_id && x.emoji === r.emoji)))
+        })
       .subscribe()
     return () => { void supabase.removeChannel(ch) }
   }, [activeId, userId, scrollToBottom])
 
-  // ── Polling dự phòng 30s: đồng bộ tin kênh đang mở + badge kênh khác ──────
+  // ── Polling dự phòng 30s ───────────────────────────────────────────────────
   useEffect(() => {
     const t = setInterval(() => {
       if (document.hidden) return
       const id = activeIdRef.current
       if (id) {
-        void listChatMessages(id).then(({ messages: msgs }) => {
+        void listChatMessages(id).then(async ({ messages: msgs }) => {
           if (activeIdRef.current !== id) return
           setMessages(prev => {
-            // hợp nhất theo id — giữ các tin cũ đã tải thêm phía trước
             const known = new Set(msgs.map(m => m.id))
             const older = prev.filter(m => !known.has(m.id) && (msgs.length === 0 || m.created_at < msgs[0].created_at))
             return [...older, ...msgs]
           })
+          try { setReactions(await listChatReactions(msgs.map(m => m.id))) } catch { /* giữ cũ */ }
         }).catch(() => {})
       }
       void fetchUnreadCounts().then(un => {
@@ -296,14 +421,52 @@ export default function ChatPage() {
     return () => clearInterval(t)
   }, [])
 
-  // ── Hành động ──────────────────────────────────────────────────────────────
+  // ── Tìm kiếm (debounce 400ms) ──────────────────────────────────────────────
+  useEffect(() => {
+    if (!showSearch || searchTerm.trim().length < 2) { setSearchResults(null); return }
+    const t = setTimeout(() => {
+      setSearching(true)
+      searchChatMessages(activeIdRef.current, searchTerm.trim())
+        .then(setSearchResults)
+        .catch(() => setSearchResults([]))
+        .finally(() => setSearching(false))
+    }, 400)
+    return () => clearTimeout(t)
+  }, [searchTerm, showSearch])
+
+  // ── Gửi / sửa / gỡ tin ─────────────────────────────────────────────────────
   const onSend = async () => {
     const content = draft.trim()
-    if (!content || !activeId || sending) return
+    if (!activeId || sending) return
+
+    // Chế độ SỬA tin
+    if (editingMsg) {
+      if (!content) return
+      setSending(true); setError(null)
+      try {
+        await editChatMessage(editingMsg.id, content)
+        setMessages(prev => prev.map(m =>
+          m.id === editingMsg.id ? { ...m, content, edited_at: new Date().toISOString() } : m))
+        setEditingMsg(null); setDraft('')
+      } catch (e) {
+        setError(e instanceof Error ? e.message : 'Không sửa được tin nhắn.')
+      } finally {
+        setSending(false)
+      }
+      return
+    }
+
+    if (!content && !pendingFile) return
     setSending(true); setError(null)
     try {
-      const msg = await sendChatMessage(activeId, content)
-      setDraft('')
+      let msg: ChatMessage
+      if (pendingFile) {
+        const att = await uploadChatAttachment(activeId, pendingFile)
+        msg = await sendChatMessageWithAttachment(activeId, content || `📎 ${att.name}`, att, replyTo?.id)
+      } else {
+        msg = await sendChatMessage(activeId, content, replyTo?.id)
+      }
+      setDraft(''); setReplyTo(null); setPendingFile(null)
       setMessages(prev => prev.some(m => m.id === msg.id) ? prev : [...prev, msg])
       scrollToBottom()
     } catch (e) {
@@ -329,15 +492,30 @@ export default function ChatPage() {
       const { messages: older, hasMore: more } = await listChatMessages(activeId, messages[0].created_at)
       setMessages(prev => [...older, ...prev])
       setHasMore(more)
+      const extra = await listChatReactions(older.map(m => m.id))
+      setReactions(prev => [...prev, ...extra])
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Không tải được tin cũ hơn.')
     }
   }
 
-  const refreshNotes = async () => {
-    try { setNotes(await listPinnedNotes()) } catch { /* giữ danh sách cũ */ }
+  const onToggleReaction = async (m: ChatMessage, emoji: ReactionEmoji) => {
+    const mine = (reactionsByMsg.get(m.id) ?? []).find(r => r.user_id === userId && r.emoji === emoji)
+    try {
+      if (mine) {
+        setReactions(prev => prev.filter(r => !(r.message_id === m.id && r.user_id === userId && r.emoji === emoji)))
+        await removeReaction(m.id, userId, emoji)
+      } else {
+        setReactions(prev => [...prev, {
+          message_id: m.id, channel_id: m.channel_id, user_id: userId,
+          user_name: profile?.employee?.ho_ten ?? null, emoji, created_at: new Date().toISOString(),
+        }])
+        await addReaction(m.id, emoji)
+      }
+    } catch { /* realtime/polling sẽ đồng bộ lại */ }
   }
 
+  // ── Ghim ───────────────────────────────────────────────────────────────────
   const onDeleteNote = async (n: PinnedNote) => {
     if (!confirm(`Gỡ ghi chú "${n.title}"?`)) return
     try {
@@ -348,11 +526,27 @@ export default function ChatPage() {
     }
   }
 
+  const onAckNote = async (n: PinnedNote) => {
+    try {
+      await ackNote(n.id)
+      setAcks(prev => [...prev, {
+        note_id: n.id, user_id: userId,
+        user_name: profile?.employee?.ho_ten ?? profile?.user.cccd ?? null,
+        ack_at: new Date().toISOString(),
+      }])
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Không xác nhận được.')
+    }
+  }
+
   const canDeleteMsg = (m: ChatMessage): boolean => {
     if (m.deleted_at) return false
     if (isAdmin) return true
     return m.sender_id === userId && Date.now() - new Date(m.created_at).getTime() < DELETE_WINDOW_MS
   }
+  const canEditMsg = (m: ChatMessage): boolean =>
+    !m.deleted_at && m.sender_id === userId
+    && Date.now() - new Date(m.created_at).getTime() < DELETE_WINDOW_MS
 
   // ── Render ────────────────────────────────────────────────────────────────
   if (loading) {
@@ -424,12 +618,51 @@ export default function ChatPage() {
             <Hash className="h-4 w-4 text-muted-foreground" />
             <span className="text-sm font-semibold">{active?.name ?? '—'}</span>
             {active?.type === 'general' && (
-              <span className="text-xs text-muted-foreground">· mọi thành viên</span>
+              <span className="hidden sm:inline text-xs text-muted-foreground">· mọi thành viên</span>
             )}
-            <Button variant="ghost" size="sm" className="ml-auto h-7 px-2" onClick={() => activeId && loadMessages(activeId)} disabled={loadingMsgs}>
-              <RotateCw className={`h-3.5 w-3.5 ${loadingMsgs ? 'animate-spin' : ''}`} />
-            </Button>
+            <div className="ml-auto flex items-center gap-1">
+              <Button
+                variant="ghost" size="sm" className="h-7 px-2"
+                onClick={() => { setShowSearch(s => !s); setSearchTerm(''); setSearchResults(null) }}
+                title="Tìm kiếm trong kênh"
+              >
+                <Search className="h-3.5 w-3.5" />
+              </Button>
+              <Button variant="ghost" size="sm" className="h-7 px-2" onClick={() => activeId && loadMessages(activeId)} disabled={loadingMsgs}>
+                <RotateCw className={`h-3.5 w-3.5 ${loadingMsgs ? 'animate-spin' : ''}`} />
+              </Button>
+            </div>
           </div>
+
+          {showSearch && (
+            <div className="border-b bg-muted/30 px-4 py-2">
+              <div className="relative">
+                <Search className="absolute left-2.5 top-2 h-4 w-4 text-muted-foreground" />
+                <Input
+                  autoFocus
+                  value={searchTerm}
+                  onChange={e => setSearchTerm(e.target.value)}
+                  placeholder="Tìm trong kênh này (≥2 ký tự)…"
+                  className="h-8 pl-8 text-sm"
+                />
+              </div>
+              {searchResults !== null && (
+                <div className="mt-2 max-h-48 overflow-y-auto rounded-md border bg-background">
+                  {searching ? (
+                    <div className="px-3 py-2 text-sm text-muted-foreground">Đang tìm…</div>
+                  ) : searchResults.length === 0 ? (
+                    <div className="px-3 py-2 text-sm text-muted-foreground">Không tìm thấy tin nhắn nào.</div>
+                  ) : searchResults.map(r => (
+                    <div key={r.id} className="border-b px-3 py-1.5 text-sm last:border-b-0">
+                      <span className="font-medium">{r.sender_name ?? '—'}</span>
+                      <span className="ml-2 text-[11px] text-muted-foreground">{fmtMsgTime(r.created_at)}</span>
+                      <div className="truncate text-muted-foreground">{r.content}</div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
 
           <div ref={listRef} className="flex-1 overflow-y-auto px-4 py-3">
             {hasMore && (
@@ -449,6 +682,14 @@ export default function ChatPage() {
               messages.map((m, i) => {
                 const mine = m.sender_id === userId
                 const showHeader = i === 0 || messages[i - 1].sender_id !== m.sender_id
+                const quoted = m.reply_to ? msgById.get(m.reply_to) : undefined
+                const rs = reactionsByMsg.get(m.id) ?? []
+                const byEmoji = new Map<ReactionEmoji, ChatReaction[]>()
+                for (const r of rs) {
+                  const arr = byEmoji.get(r.emoji) ?? []
+                  arr.push(r)
+                  byEmoji.set(r.emoji, arr)
+                }
                 return (
                   <div key={m.id} className={`group flex gap-2.5 ${showHeader ? 'mt-3' : 'mt-0.5'}`}>
                     <div className="w-8 flex-shrink-0">
@@ -470,16 +711,83 @@ export default function ChatPage() {
                       {m.deleted_at ? (
                         <div className="text-sm italic text-muted-foreground">Tin nhắn đã được gỡ.</div>
                       ) : (
-                        <div className="flex items-start gap-2">
-                          <div className="whitespace-pre-wrap break-words text-sm">{m.content}</div>
-                          {canDeleteMsg(m) && (
-                            <button
-                              onClick={() => onDeleteMsg(m.id)}
-                              className="invisible mt-0.5 flex-shrink-0 text-muted-foreground hover:text-destructive group-hover:visible"
-                              title={isAdmin && m.sender_id !== userId ? 'Gỡ tin (quản trị)' : 'Gỡ tin của bạn (trong 15 phút)'}
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
+                        <div>
+                          {m.reply_to && (
+                            <div className="mb-0.5 flex items-center gap-1.5 rounded border-l-2 border-primary/50 bg-muted/40 px-2 py-1 text-xs text-muted-foreground">
+                              <CornerUpLeft className="h-3 w-3 flex-shrink-0" />
+                              {quoted && !quoted.deleted_at ? (
+                                <span className="truncate">
+                                  <span className="font-medium">{quoted.sender_name ?? '—'}:</span> {quoted.content}
+                                </span>
+                              ) : (
+                                <span className="italic">Tin nhắn gốc không còn hiển thị</span>
+                              )}
+                            </div>
+                          )}
+                          <div className="flex items-start gap-2">
+                            <div className="min-w-0">
+                              <span className="whitespace-pre-wrap break-words text-sm">{m.content}</span>
+                              {m.edited_at && (
+                                <span className="ml-1.5 text-[10px] text-muted-foreground">(đã sửa)</span>
+                              )}
+                              <AttachmentView m={m} />
+                            </div>
+                            {/* Hover actions */}
+                            <div className="invisible ml-auto flex flex-shrink-0 items-center gap-1 group-hover:visible">
+                              {REACTION_EMOJIS.map(e => (
+                                <button
+                                  key={e}
+                                  onClick={() => onToggleReaction(m, e)}
+                                  className="rounded p-0.5 text-sm leading-none opacity-70 hover:opacity-100 hover:scale-110"
+                                  title={`Bày tỏ ${e}`}
+                                >{e}</button>
+                              ))}
+                              <button
+                                onClick={() => { setReplyTo(m); setEditingMsg(null) }}
+                                className="text-muted-foreground hover:text-foreground"
+                                title="Trả lời"
+                              >
+                                <CornerUpLeft className="h-3.5 w-3.5" />
+                              </button>
+                              {canEditMsg(m) && (
+                                <button
+                                  onClick={() => { setEditingMsg(m); setReplyTo(null); setDraft(m.content) }}
+                                  className="text-muted-foreground hover:text-foreground"
+                                  title="Sửa tin (trong 15 phút)"
+                                >
+                                  <Pencil className="h-3.5 w-3.5" />
+                                </button>
+                              )}
+                              {canDeleteMsg(m) && (
+                                <button
+                                  onClick={() => onDeleteMsg(m.id)}
+                                  className="text-muted-foreground hover:text-destructive"
+                                  title={isAdmin && m.sender_id !== userId ? 'Gỡ tin (quản trị)' : 'Gỡ tin của bạn (trong 15 phút)'}
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                          {/* Reactions hiển thị */}
+                          {byEmoji.size > 0 && (
+                            <div className="mt-1 flex flex-wrap gap-1">
+                              {[...byEmoji.entries()].map(([e, arr]) => {
+                                const iReacted = arr.some(r => r.user_id === userId)
+                                return (
+                                  <button
+                                    key={e}
+                                    onClick={() => onToggleReaction(m, e)}
+                                    className={`rounded-full border px-1.5 py-0.5 text-xs leading-none transition-colors ${
+                                      iReacted ? 'border-primary bg-primary/10' : 'bg-background hover:bg-accent'
+                                    }`}
+                                    title={arr.map(r => r.user_name ?? '—').join(', ')}
+                                  >
+                                    {e} {arr.length}
+                                  </button>
+                                )
+                              })}
+                            </div>
                           )}
                         </div>
                       )}
@@ -490,22 +798,92 @@ export default function ChatPage() {
             )}
           </div>
 
+          {/* Composer */}
           <div className="border-t p-3">
+            {replyTo && (
+              <div className="mb-2 flex items-center gap-2 rounded-md border-l-2 border-primary bg-muted/40 px-2.5 py-1.5 text-xs">
+                <CornerUpLeft className="h-3.5 w-3.5 flex-shrink-0 text-primary" />
+                <span className="min-w-0 truncate">
+                  Trả lời <span className="font-medium">{replyTo.sender_name ?? '—'}</span>: {replyTo.content}
+                </span>
+                <button onClick={() => setReplyTo(null)} className="ml-auto flex-shrink-0" aria-label="Huỷ trả lời">
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            )}
+            {editingMsg && (
+              <div className="mb-2 flex items-center gap-2 rounded-md border-l-2 border-amber-500 bg-amber-50 dark:bg-amber-950/30 px-2.5 py-1.5 text-xs">
+                <Pencil className="h-3.5 w-3.5 flex-shrink-0 text-amber-600 dark:text-amber-400" />
+                <span>Đang sửa tin nhắn…</span>
+                <button onClick={() => { setEditingMsg(null); setDraft('') }} className="ml-auto flex-shrink-0" aria-label="Huỷ sửa">
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            )}
+            {pendingFile && (
+              <div className="mb-2 flex items-center gap-2 rounded-md border bg-muted/40 px-2.5 py-1.5 text-xs">
+                {pendingFile.type.startsWith('image/')
+                  ? <ImageIcon className="h-3.5 w-3.5 flex-shrink-0 text-primary" />
+                  : <FileText className="h-3.5 w-3.5 flex-shrink-0 text-primary" />}
+                <span className="min-w-0 truncate">{pendingFile.name}</span>
+                <span className="text-muted-foreground">{fmtSize(pendingFile.size)}</span>
+                <button onClick={() => setPendingFile(null)} className="ml-auto flex-shrink-0" aria-label="Bỏ file">
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            )}
             <div className="flex items-end gap-2">
+              {!editingMsg && (
+                <>
+                  <input
+                    ref={fileRef}
+                    type="file"
+                    className="hidden"
+                    onChange={e => {
+                      const f = e.target.files?.[0]
+                      if (f) {
+                        if (f.size > ATTACHMENT_MAX_BYTES) {
+                          setError(`File "${f.name}" vượt quá 5MB.`)
+                        } else {
+                          setPendingFile(f)
+                        }
+                      }
+                      e.target.value = ''
+                    }}
+                  />
+                  <Button
+                    variant="outline" size="icon" className="flex-shrink-0"
+                    onClick={() => fileRef.current?.click()}
+                    disabled={!active || sending}
+                    title="Đính kèm ảnh / tài liệu (tối đa 5MB)"
+                  >
+                    <Paperclip className="h-4 w-4" />
+                  </Button>
+                </>
+              )}
               <Textarea
                 value={draft}
                 onChange={e => setDraft(e.target.value)}
                 onKeyDown={e => {
                   if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void onSend() }
+                  if (e.key === 'Escape' && editingMsg) { setEditingMsg(null); setDraft('') }
                 }}
-                placeholder={active ? `Nhắn tin tới ${active.name}… (Enter gửi, Shift+Enter xuống dòng)` : 'Chọn kênh…'}
+                placeholder={
+                  editingMsg ? 'Sửa nội dung… (Enter lưu, Esc huỷ)'
+                  : active ? `Nhắn tin tới ${active.name}… (Enter gửi, Shift+Enter xuống dòng)` : 'Chọn kênh…'
+                }
                 rows={2}
                 maxLength={4000}
                 className="min-h-0 resize-none"
                 disabled={!active || sending}
               />
-              <Button onClick={onSend} disabled={!draft.trim() || sending} className="flex-shrink-0">
-                <Send className="h-4 w-4" />
+              <Button
+                onClick={onSend}
+                disabled={sending || (!draft.trim() && !pendingFile)}
+                className="flex-shrink-0"
+                title={editingMsg ? 'Lưu chỉnh sửa' : 'Gửi'}
+              >
+                {editingMsg ? <Check className="h-4 w-4" /> : <Send className="h-4 w-4" />}
               </Button>
             </div>
           </div>
@@ -531,34 +909,58 @@ export default function ChatPage() {
             </div>
           ) : (
             <div className="space-y-2.5">
-              {activeNotes.map(n => (
-                <div key={n.id} className="rounded-md border border-l-4 border-l-amber-500 bg-background p-2.5">
-                  <div className="flex items-start justify-between gap-2">
-                    <Badge variant={CATEGORY_BADGE[n.category]} className="text-[10px]">
-                      {NOTE_CATEGORY_LABEL[n.category]}
-                    </Badge>
-                    {(isAdmin || (isTP && n.scope === 'department' && n.department_id === myDept)) && (
-                      <div className="flex gap-1">
-                        <button onClick={() => setNoteDialog({ open: true, editing: n })}
-                          className="text-muted-foreground hover:text-foreground" title="Sửa ghi chú">
-                          <Pin className="h-3.5 w-3.5" />
-                        </button>
-                        <button onClick={() => onDeleteNote(n)}
-                          className="text-muted-foreground hover:text-destructive" title="Gỡ ghim">
-                          <PinOff className="h-3.5 w-3.5" />
+              {activeNotes.map(n => {
+                const noteAcks = acksByNote.get(n.id) ?? []
+                const iAcked = noteAcks.some(a => a.user_id === userId)
+                const canManage = isAdmin || (isTP && n.scope === 'department' && n.department_id === myDept)
+                return (
+                  <div key={n.id} className="rounded-md border border-l-4 border-l-amber-500 bg-background p-2.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <Badge variant={CATEGORY_BADGE[n.category]} className="text-[10px]">
+                        {NOTE_CATEGORY_LABEL[n.category]}
+                      </Badge>
+                      {canManage && (
+                        <div className="flex gap-1">
+                          <button onClick={() => setNoteDialog({ open: true, editing: n })}
+                            className="text-muted-foreground hover:text-foreground" title="Sửa ghi chú">
+                            <Pencil className="h-3.5 w-3.5" />
+                          </button>
+                          <button onClick={() => onDeleteNote(n)}
+                            className="text-muted-foreground hover:text-destructive" title="Gỡ ghim">
+                            <PinOff className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                    <div className="mt-1 text-sm font-semibold leading-snug">{n.title}</div>
+                    <div className="mt-0.5 whitespace-pre-wrap text-xs text-muted-foreground">{n.content}</div>
+                    <div className="mt-1.5 text-[11px] text-muted-foreground">
+                      {n.created_by_name ?? '—'} · {new Date(n.created_at).toLocaleDateString('vi-VN')}
+                      {n.effective_until && <> · đến {new Date(n.effective_until).toLocaleDateString('vi-VN')}</>}
+                      {n.scope === 'all' && <> · toàn đơn vị</>}
+                    </div>
+                    {n.require_ack && (
+                      <div className="mt-2 flex items-center gap-2">
+                        {iAcked ? (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-green-600 dark:text-green-400">
+                            <Check className="h-3.5 w-3.5" /> Đã xác nhận
+                          </span>
+                        ) : (
+                          <Button size="sm" variant="outline" className="h-6 px-2 text-[11px]" onClick={() => onAckNote(n)}>
+                            <Check className="mr-1 h-3 w-3" /> Xác nhận đã đọc
+                          </Button>
+                        )}
+                        <button
+                          onClick={() => setAckListNote(n)}
+                          className="text-[11px] text-primary hover:underline"
+                        >
+                          {noteAcks.length} người đã xác nhận
                         </button>
                       </div>
                     )}
                   </div>
-                  <div className="mt-1 text-sm font-semibold leading-snug">{n.title}</div>
-                  <div className="mt-0.5 whitespace-pre-wrap text-xs text-muted-foreground">{n.content}</div>
-                  <div className="mt-1.5 text-[11px] text-muted-foreground">
-                    {n.created_by_name ?? '—'} · {new Date(n.created_at).toLocaleDateString('vi-VN')}
-                    {n.effective_until && <> · đến {new Date(n.effective_until).toLocaleDateString('vi-VN')}</>}
-                    {n.scope === 'all' && <> · toàn đơn vị</>}
-                  </div>
-                </div>
-              ))}
+                )
+              })}
             </div>
           )}
         </div>
@@ -570,8 +972,30 @@ export default function ChatPage() {
           editing={noteDialog.editing}
           canPinAll={isAdmin}
           onClose={() => setNoteDialog({ open: false, editing: null })}
-          onSaved={() => { setNoteDialog({ open: false, editing: null }); void refreshNotes() }}
+          onSaved={() => { setNoteDialog({ open: false, editing: null }); void refreshNotesAndAcks() }}
         />
+      )}
+
+      {ackListNote && (
+        <Dialog open onOpenChange={(o) => { if (!o) setAckListNote(null) }}>
+          <DialogContent onClose={() => setAckListNote(null)} className="max-w-sm">
+            <DialogHeader>
+              <DialogTitle className="text-base">Đã xác nhận đọc — {ackListNote.title}</DialogTitle>
+            </DialogHeader>
+            {(acksByNote.get(ackListNote.id) ?? []).length === 0 ? (
+              <p className="text-sm text-muted-foreground">Chưa có ai xác nhận.</p>
+            ) : (
+              <ul className="max-h-64 space-y-1 overflow-y-auto text-sm">
+                {(acksByNote.get(ackListNote.id) ?? []).map(a => (
+                  <li key={a.user_id} className="flex items-center justify-between gap-2 border-b py-1.5 last:border-b-0">
+                    <span>{a.user_name ?? '—'}</span>
+                    <span className="text-xs text-muted-foreground">{fmtMsgTime(a.ack_at)}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </DialogContent>
+        </Dialog>
       )}
     </div>
   )

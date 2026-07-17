@@ -352,6 +352,32 @@ export interface ChatMessage {
   created_at: string
   edited_at: string | null
   deleted_at: string | null
+  // GĐ2 — đính kèm (1 file/tin, bucket chat-attachments)
+  attachment_path: string | null
+  attachment_name: string | null
+  attachment_type: string | null
+  attachment_size: number | null
+}
+
+/** GĐ2 — bày tỏ cảm xúc. */
+export const REACTION_EMOJIS = ['👍', '❤️', '✅', '😄'] as const
+export type ReactionEmoji = (typeof REACTION_EMOJIS)[number]
+
+export interface ChatReaction {
+  message_id: string
+  channel_id: string
+  user_id: string
+  user_name: string | null
+  emoji: ReactionEmoji
+  created_at: string
+}
+
+/** GĐ2 — xác nhận đã đọc ghi chú ghim. */
+export interface NoteAck {
+  note_id: string
+  user_id: string
+  user_name: string | null
+  ack_at: string
 }
 
 export type NoteCategory = 'thong_bao' | 'viec_can_lam' | 'lich'
@@ -371,6 +397,8 @@ export interface PinnedNote {
   category: NoteCategory
   priority: number
   effective_until: string | null
+  /** GĐ2 — yêu cầu thành viên bấm "xác nhận đã đọc". */
+  require_ack: boolean
   created_by: string | null
   created_by_name: string | null
   created_at: string
