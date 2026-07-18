@@ -212,6 +212,7 @@ CLAUDE.md                     Thông tin nhạy cảm + quy trình (gitignore)
 | 20B+ | Xoá NV/bảng lương/chấm công (hard delete) · Mở chốt chấm công | ~85% | ✓ XONG |
 | 21A | Rà soát toàn bộ mã nguồn + vá bảo mật RPC (012–015) + fix UTC config lương + siết reset lockout + deploy đủ 3 bước (DB/Edge/FE) + commit | ~80% | ✓ XONG |
 | 21B | Nhập dữ liệu TCHC T6-2026: tạo 6 NV mới + update lương (cần CCCD) | — | ⏳ |
+| 22 (2026-07-16→18) | **Phiên lớn v0.17.1→0.27.0**: dọn repo 47 file + lint sạch · nhóm A trải nghiệm NV (income/my-attendance/profile) + nhóm B (dark mode, logo thật, PWA) · nhóm C/D/E (so sánh kỳ, cảnh báo bất thường, /approvals, /security, log login/logout, vitest) · Module 6 chat GĐ1-3 (kênh + ghim → reaction/file/ack → DM/@mention) · Bản tin 3 khối · Nghỉ phép định mức · Web Push · vá bảo mật anon (021) · migrations 017–025 ✓ | — | ✓ XONG |
 
 ### Backlog — TẠM KHÓA, gói vào bản update sau (quyết định 2026-07-17)
 
