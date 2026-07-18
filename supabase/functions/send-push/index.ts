@@ -1,0 +1,221 @@
+// =====================================================================
+// Edge Function: send-push (V75, v0.27)
+// ---------------------------------------------------------------------
+// Gửi Web Push tới các thiết bị đã đăng ký (bảng push_subscriptions).
+//
+// Bảo mật:
+//   - verify_jwt = true (mặc định) — chỉ user đã đăng nhập gọi được.
+//   - Body chỉ chứa { event, id }; function TỰ đọc DB suy ra người nhận,
+//     KHÔNG tin payload từ client. Mỗi event kiểm tra caller đúng là
+//     người tạo ra sự kiện đó (chống giả mạo thông báo).
+//
+// Sự kiện (chốt 2026-07-18):
+//   - chat_message: tin nhắn mới → thành viên kênh (trừ người gửi)
+//   - pin        : ghim mới     → theo scope all/department (trừ người tạo)
+//   - news       : bài viết mới → mọi user active (trừ tác giả)
+//   - leave      : đơn nghỉ phép — pending → TP phòng + admin;
+//                  đã quyết → nhân viên gửi đơn
+//
+// Deploy:  supabase functions deploy send-push --project-ref qvcqkciobetttltlqqjq
+// Secrets: VAPID_PUBLIC_KEY · VAPID_PRIVATE_KEY · VAPID_SUBJECT
+// =====================================================================
+
+// @ts-expect-error Deno imports
+import { serve } from 'https://deno.land/std@0.208.0/http/server.ts'
+// @ts-expect-error Deno imports
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4'
+// @ts-expect-error npm compat trên Supabase Edge Runtime
+import webpush from 'npm:web-push@3.6.7'
+import { corsHeaders } from '../_shared/cors.ts'
+
+type PushEvent = 'chat_message' | 'pin' | 'news' | 'leave'
+
+interface RequestBody {
+  event: PushEvent
+  id: string
+}
+
+interface Payload {
+  title: string
+  body: string
+  url: string
+}
+
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json', ...corsHeaders },
+  })
+}
+
+const trunc = (s: string, n = 120) => (s.length <= n ? s : s.slice(0, n - 1) + '…')
+
+serve(async (req: Request) => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
+  if (req.method !== 'POST') return json({ ok: false, error: 'Method not allowed' }, 405)
+
+  try {
+    // @ts-expect-error Deno global
+    const env = (k: string) => Deno.env.get(k)
+    const SUPABASE_URL = env('SUPABASE_URL')
+    const SERVICE_ROLE_KEY = env('SUPABASE_SERVICE_ROLE_KEY')
+    const ANON_KEY = env('SUPABASE_ANON_KEY')
+    const VAPID_PUBLIC = env('VAPID_PUBLIC_KEY')
+    const VAPID_PRIVATE = env('VAPID_PRIVATE_KEY')
+    const VAPID_SUBJECT = env('VAPID_SUBJECT') ?? 'mailto:admin@v75.local'
+
+    if (!SUPABASE_URL || !SERVICE_ROLE_KEY || !VAPID_PUBLIC || !VAPID_PRIVATE) {
+      return json({ ok: false, error: 'Thiếu env (SUPABASE_* hoặc VAPID_*).' }, 500)
+    }
+    webpush.setVapidDetails(VAPID_SUBJECT, VAPID_PUBLIC, VAPID_PRIVATE)
+
+    // Xác thực caller từ JWT (mẫu auth-lockout)
+    const authHeader = req.headers.get('Authorization') ?? ''
+    const callerClient = createClient(SUPABASE_URL, ANON_KEY, {
+      global: { headers: { Authorization: authHeader } },
+      auth: { persistSession: false, autoRefreshToken: false },
+    })
+    const { data: callerData } = await callerClient.auth.getUser()
+    const callerId: string | undefined = callerData?.user?.id
+    if (!callerId) return json({ ok: false, error: 'Chưa xác thực.' }, 401)
+
+    let body: RequestBody
+    try { body = await req.json() as RequestBody }
+    catch { return json({ ok: false, error: 'Body không hợp lệ.' }, 400) }
+    if (!body?.id || !['chat_message', 'pin', 'news', 'leave'].includes(body?.event)) {
+      return json({ ok: false, error: 'event/id không hợp lệ.' }, 400)
+    }
+
+    const admin = createClient(SUPABASE_URL, SERVICE_ROLE_KEY, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    })
+
+    /** users active theo điều kiện — trả mảng id. */
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const userIds = async (filter: (q: any) => any): Promise<string[]> => {
+      const { data } = await filter(
+        admin.from('users').select('id').eq('is_active', true),
+      )
+      return ((data ?? []) as Array<{ id: string }>).map((r) => r.id)
+    }
+
+    // ── Suy người nhận + nội dung theo event ────────────────────────────
+    let recipients: string[] = []
+    let payload: Payload | null = null
+
+    if (body.event === 'chat_message') {
+      const { data: m } = await admin.from('chat_messages')
+        .select('sender_id, sender_name, content, channel_id')
+        .eq('id', body.id).maybeSingle()
+      if (!m) return json({ ok: false, error: 'Tin nhắn không tồn tại.' }, 404)
+      if (m.sender_id !== callerId) return json({ ok: false, error: 'Không phải tin của bạn.' }, 403)
+      const { data: c } = await admin.from('chat_channels')
+        .select('type, name, department_id, dm_user_a, dm_user_b')
+        .eq('id', m.channel_id).maybeSingle()
+      if (!c) return json({ ok: false, error: 'Kênh không tồn tại.' }, 404)
+
+      if (c.type === 'general') {
+        recipients = await userIds((q: unknown) => q)
+      } else if (c.type === 'department') {
+        const dept = await userIds((q) => q.eq('department_id', c.department_id))
+        const admins = await userIds((q) => q.in('role', ['admin_luong', 'admin_he_thong']))
+        recipients = [...new Set([...dept, ...admins])]
+      } else {
+        recipients = [c.dm_user_a, c.dm_user_b].filter(Boolean) as string[]
+      }
+      payload = {
+        title: c.type === 'dm' ? `💬 ${m.sender_name ?? 'Tin nhắn riêng'}` : `💬 #${c.name}`,
+        body: c.type === 'dm' ? trunc(m.content) : `${m.sender_name ?? '—'}: ${trunc(m.content)}`,
+        url: '/chat',
+      }
+    } else if (body.event === 'pin') {
+      const { data: n } = await admin.from('pinned_notes')
+        .select('created_by, created_by_name, title, scope, department_id')
+        .eq('id', body.id).maybeSingle()
+      if (!n) return json({ ok: false, error: 'Ghi chú không tồn tại.' }, 404)
+      if (n.created_by !== callerId) return json({ ok: false, error: 'Không phải ghim của bạn.' }, 403)
+      recipients = n.scope === 'all'
+        ? await userIds((q: unknown) => q)
+        : [...new Set([
+            ...await userIds((q) => q.eq('department_id', n.department_id)),
+            ...await userIds((q) => q.in('role', ['admin_luong', 'admin_he_thong'])),
+          ])]
+      payload = { title: '📌 Ghim mới', body: trunc(n.title), url: '/chat' }
+    } else if (body.event === 'news') {
+      const { data: p } = await admin.from('news_posts')
+        .select('created_by, title')
+        .eq('id', body.id).maybeSingle()
+      if (!p) return json({ ok: false, error: 'Bài viết không tồn tại.' }, 404)
+      if (p.created_by !== callerId) return json({ ok: false, error: 'Không phải bài của bạn.' }, 403)
+      recipients = await userIds((q: unknown) => q)
+      payload = { title: '📰 Bản tin mới', body: trunc(p.title), url: '/news' }
+    } else {
+      // leave — 2 pha: đơn mới (pending, caller = chủ đơn) hoặc đã quyết (caller = người duyệt)
+      const { data: r } = await admin.from('leave_requests')
+        .select('employee_id, employee_name, department_id, type, so_ngay, status, decided_by')
+        .eq('id', body.id).maybeSingle()
+      if (!r) return json({ ok: false, error: 'Đơn không tồn tại.' }, 404)
+
+      const { data: callerRow } = await admin.from('users')
+        .select('employee_id').eq('id', callerId).maybeSingle()
+
+      if (r.status === 'pending') {
+        if (callerRow?.employee_id !== r.employee_id) {
+          return json({ ok: false, error: 'Không phải đơn của bạn.' }, 403)
+        }
+        const tps = await userIds((q) => q.eq('role', 'truong_phong').eq('department_id', r.department_id))
+        const admins = await userIds((q) => q.in('role', ['admin_luong', 'admin_he_thong']))
+        recipients = [...new Set([...tps, ...admins])]
+        payload = {
+          title: '📋 Đơn nghỉ phép mới',
+          body: `${r.employee_name ?? '—'} xin nghỉ ${r.so_ngay} ngày — chờ duyệt`,
+          url: '/leave',
+        }
+      } else if (r.status === 'approved' || r.status === 'rejected') {
+        if (r.decided_by !== callerId) {
+          return json({ ok: false, error: 'Không phải quyết định của bạn.' }, 403)
+        }
+        recipients = await userIds((q) => q.eq('employee_id', r.employee_id))
+        payload = {
+          title: r.status === 'approved' ? '✅ Đơn nghỉ phép được duyệt' : '❌ Đơn nghỉ phép bị từ chối',
+          body: `Đơn xin nghỉ ${r.so_ngay} ngày của bạn đã ${r.status === 'approved' ? 'được duyệt' : 'bị từ chối'}.`,
+          url: '/leave',
+        }
+      } else {
+        return json({ ok: true, sent: 0, note: 'Đơn đã huỷ — không gửi.' })
+      }
+    }
+
+    recipients = recipients.filter((id) => id !== callerId)
+    if (!payload || recipients.length === 0) return json({ ok: true, sent: 0 })
+
+    // ── Gửi tới mọi thiết bị của người nhận ─────────────────────────────
+    const { data: subs } = await admin.from('push_subscriptions')
+      .select('id, endpoint, p256dh, auth')
+      .in('user_id', recipients)
+
+    const stale: string[] = []
+    let sent = 0
+    await Promise.all(((subs ?? []) as Array<{ id: string; endpoint: string; p256dh: string; auth: string }>).map(async (s) => {
+      try {
+        await webpush.sendNotification(
+          { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
+          JSON.stringify(payload),
+          { TTL: 3600 },
+        )
+        sent++
+      } catch (e) {
+        const code = (e as { statusCode?: number })?.statusCode
+        if (code === 404 || code === 410) stale.push(s.id) // thiết bị đã huỷ đăng ký
+      }
+    }))
+
+    if (stale.length > 0) {
+      await admin.from('push_subscriptions').delete().in('id', stale)
+    }
+
+    return json({ ok: true, sent, recipients: recipients.length, cleaned: stale.length })
+  } catch (e) {
+    return json({ ok: false, error: e instanceof Error ? e.message : 'Lỗi không xác định.' }, 500)
+  }
+})

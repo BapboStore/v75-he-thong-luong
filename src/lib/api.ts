@@ -751,6 +751,40 @@ export async function deletePinnedNote(id: string): Promise<void> {
 }
 
 // =============================================================
+// Web Push (v0.27)
+// =============================================================
+
+export interface PushSubscriptionRow {
+  user_id: string
+  endpoint: string
+  p256dh: string
+  auth: string
+  user_agent?: string
+}
+
+export async function savePushSubscription(sub: PushSubscriptionRow): Promise<void> {
+  const { error } = await supabase
+    .from('push_subscriptions')
+    .upsert(sub, { onConflict: 'endpoint' })
+  if (error) throw error
+}
+
+export async function deletePushSubscription(endpoint: string): Promise<void> {
+  const { error } = await supabase.from('push_subscriptions').delete().eq('endpoint', endpoint)
+  if (error) throw error
+}
+
+export type PushEvent = 'chat_message' | 'pin' | 'news' | 'leave'
+
+/**
+ * Báo Edge Function send-push gửi thông báo cho sự kiện vừa tạo.
+ * FIRE-AND-FORGET: nuốt mọi lỗi — thông báo là phụ trợ, không chặn UX.
+ */
+export function notifyPush(event: PushEvent, id: string): void {
+  void supabase.functions.invoke('send-push', { body: { event, id } }).catch(() => { /* phụ trợ */ })
+}
+
+// =============================================================
 // Quản lý nghỉ phép (v0.25)
 // =============================================================
 

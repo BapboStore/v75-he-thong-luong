@@ -29,7 +29,7 @@ import { useAuth } from '@/contexts/AuthContext'
 import {
   cancelLeaveRequest, createLeaveRequest, decideLeaveRequest,
   fetchLeaveBalance, listMyLeaveRequests, listPendingLeaveRequests,
-  type LeaveRequestInput,
+  notifyPush, type LeaveRequestInput,
 } from '@/lib/api'
 import {
   LEAVE_STATUS_LABEL, LEAVE_TYPE_LABEL,
@@ -103,7 +103,8 @@ function RequestDialog({ balance, onClose, onSaved }: {
         type, from_date: from, to_date: to, so_ngay: n,
         reason: reason.trim() || null,
       }
-      await createLeaveRequest(input)
+      const created = await createLeaveRequest(input)
+      notifyPush('leave', created.id) // báo người duyệt có đơn mới
       onSaved()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Không gửi được đơn.')
@@ -181,6 +182,7 @@ function DecideDialog({ req, approve, onClose, onDone }: {
     setBusy(true); setError(null)
     try {
       await decideLeaveRequest(req.id, approve, note.trim() || undefined)
+      notifyPush('leave', req.id) // báo NV kết quả duyệt
       onDone()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Không xử lý được đơn.')

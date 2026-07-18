@@ -30,9 +30,10 @@ import {
   ackNote, addReaction, createPinnedNote, deleteChatMessage, deletePinnedNote,
   editChatMessage, fetchChatDirectory, fetchUnreadCounts, getAttachmentUrl,
   listChatChannels, listChatMessages, listChatReactions, listNoteAcks,
-  listPinnedNotes, markChannelRead, openDm, removeReaction, searchChatMessages,
-  sendChatMessage, sendChatMessageWithAttachment, updatePinnedNote,
-  uploadChatAttachment, ATTACHMENT_MAX_BYTES, type PinnedNoteInput,
+  listPinnedNotes, markChannelRead, notifyPush, openDm, removeReaction,
+  searchChatMessages, sendChatMessage, sendChatMessageWithAttachment,
+  updatePinnedNote, uploadChatAttachment, ATTACHMENT_MAX_BYTES,
+  type PinnedNoteInput,
 } from '@/lib/api'
 import {
   NOTE_CATEGORY_LABEL, REACTION_EMOJIS,
@@ -149,8 +150,12 @@ function NoteDialog({ channel, editing, canPinAll, onClose, onSaved }: NoteDialo
         effective_until: until || null,
         require_ack: requireAck,
       }
-      if (editing) await updatePinnedNote(editing.id, input)
-      else await createPinnedNote(input)
+      if (editing) {
+        await updatePinnedNote(editing.id, input)
+      } else {
+        const created = await createPinnedNote(input)
+        notifyPush('pin', created.id) // báo thành viên có ghim mới
+      }
       onSaved()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Không lưu được ghi chú.')
@@ -510,6 +515,7 @@ export default function ChatPage() {
       setDraft(''); setReplyTo(null); setPendingFile(null); setPendingMentions(new Map())
       setMessages(prev => prev.some(m => m.id === msg.id) ? prev : [...prev, msg])
       scrollToBottom()
+      notifyPush('chat_message', msg.id) // thông báo đẩy — fire-and-forget
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Không gửi được tin nhắn.')
     } finally {

@@ -6,7 +6,7 @@
  * muốn đổi phải liên hệ quản trị.
  */
 import { useEffect, useState } from 'react'
-import { CheckCircle2, Mail, Phone, UserCircle2 } from 'lucide-react'
+import { Bell, BellOff, CheckCircle2, Mail, Phone, UserCircle2 } from 'lucide-react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -14,8 +14,81 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { getMyContact, updateMyContact } from '@/lib/api'
+import { getPushStatus, subscribePush, unsubscribePush } from '@/lib/push'
 import { useAuth } from '@/contexts/AuthContext'
 import { ROLE_LABEL } from '@/lib/types'
+
+/** Khối bật/tắt thông báo đẩy cho THIẾT BỊ đang dùng (v0.27). */
+function PushSettings({ userId }: { userId: string }) {
+  const [status, setStatus] = useState<'loading' | 'unsupported' | 'denied' | 'subscribed' | 'off'>('loading')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    getPushStatus().then(setStatus).catch(() => setStatus('unsupported'))
+  }, [])
+
+  const onToggle = async () => {
+    setBusy(true); setError(null)
+    try {
+      if (status === 'subscribed') {
+        await unsubscribePush()
+        setStatus('off')
+      } else {
+        await subscribePush(userId)
+        setStatus('subscribed')
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Không thay đổi được cài đặt thông báo.')
+      setStatus(await getPushStatus().catch(() => 'unsupported' as const))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-base flex items-center gap-2">
+          <Bell className="h-4 w-4 text-primary" /> Thông báo trên thiết bị này
+        </CardTitle>
+        <CardDescription>
+          Nhận thông báo đẩy khi có tin nhắn mới, ghim quan trọng, bản tin và đơn nghỉ phép — kể cả khi không mở app.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        {error && (
+          <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>
+        )}
+        {status === 'loading' ? (
+          <Skeleton className="h-9 w-40" />
+        ) : status === 'unsupported' ? (
+          <p className="text-sm text-muted-foreground">
+            Trình duyệt này chưa hỗ trợ thông báo đẩy. Trên iPhone: cần iOS 16.4+ và mở app từ icon đã "Thêm vào Màn hình chính".
+          </p>
+        ) : status === 'denied' ? (
+          <p className="text-sm text-muted-foreground">
+            Bạn đã chặn quyền thông báo cho trang web này. Mở cài đặt trình duyệt → quyền Thông báo → cho phép, rồi quay lại đây.
+          </p>
+        ) : (
+          <div className="flex items-center gap-3">
+            <Button onClick={onToggle} disabled={busy} variant={status === 'subscribed' ? 'outline' : 'default'}>
+              {status === 'subscribed'
+                ? <><BellOff className="mr-2 h-4 w-4" /> Tắt thông báo</>
+                : <><Bell className="mr-2 h-4 w-4" /> Bật thông báo</>}
+            </Button>
+            <span className="text-sm text-muted-foreground">
+              {status === 'subscribed' ? 'Đang bật trên thiết bị này.' : 'Đang tắt.'}
+            </span>
+          </div>
+        )}
+        <p className="text-xs text-muted-foreground">
+          Cài đặt áp dụng riêng từng thiết bị — điện thoại và máy tính bật/tắt độc lập.
+        </p>
+      </CardContent>
+    </Card>
+  )
+}
 
 const isValidEmail = (s: string) => s === '' || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s)
 const isValidPhone = (s: string) => s === '' || /^[0-9+\-.\s()]{6,20}$/.test(s)
@@ -153,6 +226,8 @@ export default function ProfilePage() {
           )}
         </CardContent>
       </Card>
+
+      {profile && <PushSettings userId={profile.user.id} />}
 
       <Card>
         <CardHeader><CardTitle className="text-base">Tài khoản</CardTitle></CardHeader>

@@ -25,7 +25,7 @@ import {
 import { useAuth } from '@/contexts/AuthContext'
 import { ORG } from '@/lib/org'
 import {
-  createNewsPost, deleteNewsPost, getNewsImageUrl, listNewsPosts,
+  createNewsPost, deleteNewsPost, getNewsImageUrl, listNewsPosts, notifyPush,
   updateNewsPost, uploadNewsCover, ATTACHMENT_MAX_BYTES, type NewsPostInput,
 } from '@/lib/api'
 import { NEWS_CATEGORY_LABEL, type NewsCategory, type NewsPost } from '@/lib/types'
@@ -115,8 +115,12 @@ function PostEditor({ editing, onClose, onSaved }: EditorProps) {
         is_pinned: pinned,
         ...(cover_path !== undefined ? { cover_path } : {}),
       }
-      if (editing) await updateNewsPost(editing.id, input)
-      else await createNewsPost({ ...input, cover_path: cover_path ?? null })
+      if (editing) {
+        await updateNewsPost(editing.id, input)
+      } else {
+        const created = await createNewsPost({ ...input, cover_path: cover_path ?? null })
+        notifyPush('news', created.id) // báo thành viên có bài viết mới
+      }
       onSaved()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Không lưu được bài viết.')
