@@ -124,6 +124,8 @@ export interface EmployeeFull extends Employee {
   khoan_dien_thoai: number
   /** Khoán công tác phí/tháng (KCT) — v0.17.0: tự áp dụng các tháng kế tiếp tới khi đổi. */
   khoan_cong_tac_phi: number
+  /** Định mức phép năm (ngày/năm) — v0.25, mặc định 12. */
+  phep_nam_dinh_muc: number
   so_tai_khoan: string | null
   ten_ngan_hang: string | null
   ngay_vao_lam: string | null
@@ -325,8 +327,56 @@ export const LOG_ENTITY_TYPES = [
   'salary_records',
   'pinned_notes',
   'news_posts',
+  'leave_requests',
   'users',
 ] as const
+
+// =============================================================
+// Quản lý nghỉ phép (v0.25, migration 023)
+// =============================================================
+
+export type LeaveType = 'phep_nam' | 'om' | 'viec_rieng' | 'khac'
+export type LeaveStatus = 'pending' | 'approved' | 'rejected' | 'cancelled'
+
+export const LEAVE_TYPE_LABEL: Record<LeaveType, string> = {
+  phep_nam: 'Phép năm',
+  om: 'Nghỉ ốm',
+  viec_rieng: 'Việc riêng',
+  khac: 'Khác',
+}
+
+export const LEAVE_STATUS_LABEL: Record<LeaveStatus, string> = {
+  pending: 'Chờ duyệt',
+  approved: 'Đã duyệt',
+  rejected: 'Từ chối',
+  cancelled: 'Đã huỷ',
+}
+
+export interface LeaveRequest {
+  id: string
+  employee_id: string
+  department_id: string | null
+  /** Snapshot lúc gửi đơn. */
+  employee_name: string | null
+  type: LeaveType
+  from_date: string
+  to_date: string
+  so_ngay: number
+  reason: string | null
+  status: LeaveStatus
+  decided_by: string | null
+  decided_by_name: string | null
+  decided_at: string | null
+  decide_note: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface LeaveBalance {
+  dinh_muc: number
+  da_dung: number
+  con_lai: number
+}
 
 // =============================================================
 // Bản tin đơn vị (v0.23, migration 021 · phân khối v0.24, migration 022)

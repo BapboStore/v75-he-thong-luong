@@ -46,6 +46,7 @@ interface FormState {
   so_nguoi_phu_thuoc: number | ''
   khoan_dien_thoai: number | ''
   khoan_cong_tac_phi: number | ''
+  phep_nam_dinh_muc: number | ''
   so_tai_khoan: string
   ten_ngan_hang: string
   ngay_vao_lam: string
@@ -57,7 +58,7 @@ const EMPTY: FormState = {
   cccd: '', ho_ten: '', ngay_sinh: '', gioi_tinh: '', so_dien_thoai: '', email: '',
   dia_chi: '', department_id: '', chuc_vu: '', ngach_code: '', bac: '', ngay_huong_bac: '',
   tnvk_percent: '', he_so_pccv: '', he_so_pctn: '', so_nguoi_phu_thuoc: '',
-  khoan_dien_thoai: '', khoan_cong_tac_phi: '',
+  khoan_dien_thoai: '', khoan_cong_tac_phi: '', phep_nam_dinh_muc: 12,
   so_tai_khoan: '', ten_ngan_hang: '', ngay_vao_lam: '',
   status: 'dang_lam_viec', ghi_chu: '',
 }
@@ -153,6 +154,7 @@ export default function EmployeesPage() {
       so_nguoi_phu_thuoc: e.so_nguoi_phu_thuoc ?? '',
       khoan_dien_thoai: e.khoan_dien_thoai ?? '',
       khoan_cong_tac_phi: e.khoan_cong_tac_phi ?? '',
+      phep_nam_dinh_muc: e.phep_nam_dinh_muc ?? 12,
       so_tai_khoan: e.so_tai_khoan ?? '',
       ten_ngan_hang: e.ten_ngan_hang ?? '',
       ngay_vao_lam: e.ngay_vao_lam ?? '',
@@ -206,6 +208,8 @@ export default function EmployeesPage() {
         so_nguoi_phu_thuoc: num(form.so_nguoi_phu_thuoc),
         khoan_dien_thoai: num(form.khoan_dien_thoai),
         khoan_cong_tac_phi: num(form.khoan_cong_tac_phi),
+        // Bỏ trống = dùng mặc định 12 (không phải 0 — 0 nghĩa là không có phép)
+        phep_nam_dinh_muc: form.phep_nam_dinh_muc === '' ? 12 : num(form.phep_nam_dinh_muc),
         so_tai_khoan: form.so_tai_khoan || null,
         ten_ngan_hang: form.ten_ngan_hang || null,
         ngay_vao_lam: form.ngay_vao_lam || null,
@@ -491,6 +495,11 @@ export default function EmployeesPage() {
                 <Label htmlFor="khoan_cong_tac_phi">Khoán công tác phí/tháng (KCT)</Label>
                 <Input id="khoan_cong_tac_phi" type="number" min={0} step="1000" value={form.khoan_cong_tac_phi}
                   onChange={e => setForm({ ...form, khoan_cong_tac_phi: e.target.value === '' ? '' : Number(e.target.value) })} />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="phep_nam_dinh_muc">Định mức phép năm (ngày)</Label>
+                <Input id="phep_nam_dinh_muc" type="number" min={0} step="0.5" value={form.phep_nam_dinh_muc}
+                  onChange={e => setForm({ ...form, phep_nam_dinh_muc: e.target.value === '' ? '' : Number(e.target.value) })} />
               </div>
               <div className="space-y-2">
                 <Label htmlFor="so_tai_khoan">Số tài khoản</Label>

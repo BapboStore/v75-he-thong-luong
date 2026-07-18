@@ -16,6 +16,7 @@ const ProfilePage        = lazy(() => import('@/pages/ProfilePage'))
 const ApprovalsPage      = lazy(() => import('@/pages/ApprovalsPage'))
 const ChatPage           = lazy(() => import('@/pages/ChatPage'))
 const NewsPage           = lazy(() => import('@/pages/NewsPage'))
+const LeavePage          = lazy(() => import('@/pages/LeavePage'))
 const SecurityPage       = lazy(() => import('@/pages/SecurityPage'))
 const UnauthorizedPage   = lazy(() => import('@/pages/UnauthorizedPage'))
 const DepartmentsPage    = lazy(() => import('@/pages/DepartmentsPage'))
@@ -60,6 +61,7 @@ export default function App() {
               <Route path="chat"        element={<ChatPage />} />
               <Route path="news"        element={<NewsPage />} />
               <Route path="my-attendance" element={<AttendanceMyPage />} />
+              <Route path="leave"       element={<LeavePage />} />
               <Route path="profile"     element={<ProfilePage />} />
               <Route path="payslip"     element={<PayslipPage />} />
               <Route path="attendance"  element={<ProtectedRoute roles={['truong_phong','admin_luong','admin_he_thong']}><AttendancePage /></ProtectedRoute>} />

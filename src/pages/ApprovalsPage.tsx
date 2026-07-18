@@ -8,7 +8,7 @@
  */
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { CheckCircle2, ChevronRight, ClipboardCheck, Inbox, RotateCw, Wallet } from 'lucide-react'
+import { CalendarDays, CheckCircle2, ChevronRight, ClipboardCheck, Inbox, RotateCw, Wallet } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -23,6 +23,7 @@ const SOURCE_LABEL: Record<PendingGroup['source'], string> = {
   security: 'Chấm công — Bảo vệ',
   technician: 'Chấm công — Kỹ thuật',
   driver: 'Chấm công — Lái xe',
+  leave: 'Đơn nghỉ phép',
 }
 
 export default function ApprovalsPage() {
@@ -54,7 +55,8 @@ export default function ApprovalsPage() {
   }, [departments])
 
   const salaryGroups = groups.filter(g => g.source === 'salary')
-  const attGroups = groups.filter(g => g.source !== 'salary')
+  const leaveGroups = groups.filter(g => g.source === 'leave')
+  const attGroups = groups.filter(g => g.source !== 'salary' && g.source !== 'leave')
   const totalPending = groups.reduce((s, g) => s + g.count, 0)
 
   const Section = ({ title, icon, items, to }: {
@@ -157,6 +159,12 @@ export default function ApprovalsPage() {
               icon={<ClipboardCheck className="h-4 w-4 text-primary" />}
               items={attGroups}
               to="/attendance"
+            />
+            <Section
+              title="Đơn nghỉ phép chờ duyệt"
+              icon={<CalendarDays className="h-4 w-4 text-primary" />}
+              items={leaveGroups}
+              to="/leave"
             />
           </div>
         </>

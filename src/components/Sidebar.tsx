@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
 import {
-  BarChart3, Building2, CalendarCheck, ChevronDown, ClipboardCheck, FileText,
-  History, Inbox, LayoutDashboard, LineChart, MessagesSquare, Newspaper,
+  BarChart3, Building2, CalendarCheck, CalendarDays, ChevronDown, ClipboardCheck,
+  FileText, History, Inbox, LayoutDashboard, LineChart, MessagesSquare, Newspaper,
   Settings, ShieldAlert, TrendingUp, UserCircle2, Users, Wallet,
 } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
@@ -47,6 +47,7 @@ const GROUPS: MenuGroup[] = [
       { to: '/income',        label: 'Thu nhập của tôi',    icon: LineChart,     roles: ALL_ROLES },
       { to: '/payslip',       label: 'Phiếu lương của tôi', icon: Wallet,        roles: ALL_ROLES },
       { to: '/my-attendance', label: 'Chấm công của tôi',   icon: CalendarCheck, roles: ALL_ROLES },
+      { to: '/leave',         label: 'Nghỉ phép',           icon: CalendarDays,  roles: ALL_ROLES },
     ],
   },
   {

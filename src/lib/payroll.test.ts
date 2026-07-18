@@ -53,6 +53,7 @@ function makeEmployee(over: Partial<EmployeeFull> = {}): EmployeeFull {
     so_nguoi_phu_thuoc: 0,
     khoan_dien_thoai: 200_000,
     khoan_cong_tac_phi: 0,
+    phep_nam_dinh_muc: 12,
     so_tai_khoan: null,
     ten_ngan_hang: null,
     ngay_vao_lam: null,

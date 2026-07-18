@@ -25,6 +25,8 @@ import type {
   Department,
   DriverSource,
   EmployeeFull,
+  LeaveBalance,
+  LeaveRequest,
   NewsPost,
   NoteAck,
   PinnedNote,
@@ -431,26 +433,27 @@ export async function listMySalaryRecords(employee_id: string): Promise<SalaryRe
   return (data ?? []) as SalaryRecord[]
 }
 
-/** C3 — Tổng hợp các mục đang chờ duyệt (chấm công pending + bảng lương pending). */
+/** C3 — Tổng hợp các mục đang chờ duyệt (chấm công + lương + nghỉ phép pending). */
 export interface PendingGroup {
   department_id: string
   month_year: string
   count: number
-  /** Với chấm công: khối nguồn. Với lương: 'salary'. */
-  source: 'office' | 'security' | 'technician' | 'driver' | 'salary'
+  /** Với chấm công: khối nguồn. Lương: 'salary'. Nghỉ phép: 'leave'. */
+  source: 'office' | 'security' | 'technician' | 'driver' | 'salary' | 'leave'
 }
 
 export async function fetchPendingApprovals(): Promise<PendingGroup[]> {
   const att = (table: string) =>
     supabase.from(table).select('department_id, month_year').eq('status', 'pending')
-  const [off, sec, tech, drv, sal] = await Promise.all([
+  const [off, sec, tech, drv, sal, lv] = await Promise.all([
     att('attendance_office'),
     att('attendance_security'),
     att('attendance_technician'),
     att('attendance_driver'),
     supabase.from('salary_records').select('department_id, month_year').eq('status', 'pending'),
+    supabase.from('leave_requests').select('department_id, from_date').eq('status', 'pending'),
   ])
-  const err = off.error || sec.error || tech.error || drv.error || sal.error
+  const err = off.error || sec.error || tech.error || drv.error || sal.error || lv.error
   if (err) throw err
 
   const groups = new Map<string, PendingGroup>()
@@ -467,6 +470,12 @@ export async function fetchPendingApprovals(): Promise<PendingGroup[]> {
   add(tech.data, 'technician')
   add(drv.data, 'driver')
   add(sal.data, 'salary')
+  // Đơn nghỉ phép không có month_year — quy về tháng của from_date
+  add(
+    ((lv.data ?? []) as Array<{ department_id: string; from_date: string }>)
+      .map(r => ({ department_id: r.department_id, month_year: r.from_date.slice(0, 7) })),
+    'leave',
+  )
   // Tháng mới nhất trước, trong cùng tháng thì lương trước chấm công
   return [...groups.values()].sort((a, b) =>
     b.month_year.localeCompare(a.month_year)
@@ -695,6 +704,71 @@ export async function updatePinnedNote(id: string, patch: Partial<PinnedNoteInpu
 export async function deletePinnedNote(id: string): Promise<void> {
   const { error } = await supabase.from('pinned_notes').delete().eq('id', id)
   if (error) throw error
+}
+
+// =============================================================
+// Quản lý nghỉ phép (v0.25)
+// =============================================================
+
+export async function listMyLeaveRequests(employee_id: string): Promise<LeaveRequest[]> {
+  const { data, error } = await supabase
+    .from('leave_requests')
+    .select('*')
+    .eq('employee_id', employee_id)
+    .order('created_at', { ascending: false })
+  if (error) throw error
+  return (data ?? []) as LeaveRequest[]
+}
+
+export type LeaveRequestInput = Pick<LeaveRequest, 'type' | 'from_date' | 'to_date' | 'so_ngay'> &
+  Partial<Pick<LeaveRequest, 'reason'>>
+
+/** Gửi đơn nghỉ phép — trigger server tự gán employee_id/tên/phòng của người gửi. */
+export async function createLeaveRequest(input: LeaveRequestInput): Promise<LeaveRequest> {
+  const { data, error } = await supabase.from('leave_requests').insert(input).select().single()
+  if (error) throw error
+  return data as LeaveRequest
+}
+
+/** NV huỷ đơn của mình khi còn chờ duyệt (RLS chỉ cho chuyển pending → cancelled). */
+export async function cancelLeaveRequest(id: string): Promise<void> {
+  const { error } = await supabase
+    .from('leave_requests')
+    .update({ status: 'cancelled' })
+    .eq('id', id)
+  if (error) throw error
+}
+
+/** Đơn chờ duyệt — RLS tự lọc: TP thấy phòng mình, admin thấy tất cả. */
+export async function listPendingLeaveRequests(): Promise<LeaveRequest[]> {
+  const { data, error } = await supabase
+    .from('leave_requests')
+    .select('*')
+    .eq('status', 'pending')
+    .order('created_at', { ascending: true })
+  if (error) throw error
+  return (data ?? []) as LeaveRequest[]
+}
+
+/** Duyệt / từ chối đơn (RPC kiểm quyền + định mức phép năm server-side). */
+export async function decideLeaveRequest(id: string, approve: boolean, note?: string): Promise<void> {
+  const { error } = await supabase.rpc('leave_decide', {
+    p_id: id,
+    p_approve: approve,
+    p_note: note ?? null,
+  })
+  if (error) throw error
+}
+
+/** Số dư phép năm (năm nay). Bỏ trống = của chính mình. */
+export async function fetchLeaveBalance(employee_id?: string): Promise<LeaveBalance> {
+  const { data, error } = await supabase.rpc('leave_balance', {
+    p_employee: employee_id ?? null,
+  })
+  if (error) throw error
+  const row = (Array.isArray(data) ? data[0] : data) as LeaveBalance | undefined
+  if (!row) throw new Error('Không đọc được số dư phép.')
+  return { dinh_muc: Number(row.dinh_muc), da_dung: Number(row.da_dung), con_lai: Number(row.con_lai) }
 }
 
 // =============================================================
