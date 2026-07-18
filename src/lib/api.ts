@@ -23,6 +23,7 @@ import type {
   ChatMessage,
   ChatReaction,
   Department,
+  DirectoryEntry,
   DriverSource,
   EmployeeFull,
   LeaveBalance,
@@ -519,15 +520,56 @@ export async function listChatMessages(
   return { messages: rows.reverse(), hasMore: rows.length === CHAT_PAGE_SIZE }
 }
 
-export async function sendChatMessage(channel_id: string, content: string, reply_to?: string): Promise<ChatMessage> {
+export async function sendChatMessage(
+  channel_id: string,
+  content: string,
+  reply_to?: string,
+  mentions?: string[],
+): Promise<ChatMessage> {
   // sender_id/sender_name do trigger chat_fill_sender điền (auth.uid() + snapshot tên)
   const { data, error } = await supabase
     .from('chat_messages')
-    .insert({ channel_id, content, reply_to: reply_to ?? null })
+    .insert({
+      channel_id, content,
+      reply_to: reply_to ?? null,
+      mentions: mentions && mentions.length > 0 ? mentions : null,
+    })
     .select()
     .single()
   if (error) throw error
   return data as ChatMessage
+}
+
+// ── GĐ3: nhắn riêng + @nhắc tên (v0.26) ────────────────────────────────────
+
+/** Mở (hoặc tạo) kênh nhắn riêng với một thành viên — trả về channel id. */
+export async function openDm(other_user_id: string): Promise<string> {
+  const { data, error } = await supabase.rpc('chat_open_dm', { p_other: other_user_id })
+  if (error) throw error
+  return data as string
+}
+
+/** Danh bạ nội bộ (không gồm bản thân) cho picker DM + @mention. */
+export async function fetchChatDirectory(): Promise<DirectoryEntry[]> {
+  const { data, error } = await supabase.rpc('chat_directory')
+  if (error) throw error
+  return (data ?? []) as DirectoryEntry[]
+}
+
+/** Tin nhắn @nhắc tới mình trong N ngày gần nhất (chuông Header). */
+export async function fetchMyMentions(user_id: string, days = 7): Promise<ChatMessage[]> {
+  const since = new Date(Date.now() - days * 86_400_000).toISOString()
+  const { data, error } = await supabase
+    .from('chat_messages')
+    .select('*')
+    .contains('mentions', [user_id])
+    .neq('sender_id', user_id)
+    .is('deleted_at', null)
+    .gte('created_at', since)
+    .order('created_at', { ascending: false })
+    .limit(20)
+  if (error) throw error
+  return (data ?? []) as ChatMessage[]
 }
 
 /** Gỡ tin nhắn (soft-delete): của mình ≤15 phút hoặc admin — RPC kiểm tra server-side. */
@@ -641,6 +683,7 @@ export async function sendChatMessageWithAttachment(
   content: string,
   att: UploadedAttachment,
   reply_to?: string,
+  mentions?: string[],
 ): Promise<ChatMessage> {
   const { data, error } = await supabase
     .from('chat_messages')
@@ -652,6 +695,7 @@ export async function sendChatMessageWithAttachment(
       attachment_name: att.name,
       attachment_type: att.type,
       attachment_size: att.size,
+      mentions: mentions && mentions.length > 0 ? mentions : null,
     })
     .select()
     .single()

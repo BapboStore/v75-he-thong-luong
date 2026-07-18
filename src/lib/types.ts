@@ -413,9 +413,19 @@ export interface ChatChannel {
   id: string
   code: string
   name: string
-  type: 'general' | 'department'
+  type: 'general' | 'department' | 'dm'
   department_id: string | null
+  /** GĐ3 — kênh nhắn riêng: 2 thành viên (a < b). */
+  dm_user_a?: string | null
+  dm_user_b?: string | null
   is_active: boolean
+}
+
+/** GĐ3 — danh bạ nội bộ (RPC chat_directory) cho picker DM + @mention. */
+export interface DirectoryEntry {
+  user_id: string
+  display_name: string
+  dept_name: string | null
 }
 
 export interface ChatMessage {
@@ -435,6 +445,8 @@ export interface ChatMessage {
   attachment_name: string | null
   attachment_type: string | null
   attachment_size: number | null
+  /** GĐ3 — danh sách user_id được @nhắc trong tin. */
+  mentions: string[] | null
 }
 
 /** GĐ2 — bày tỏ cảm xúc. */

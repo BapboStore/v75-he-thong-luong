@@ -10,7 +10,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Check, CornerUpLeft, Download, FileText, Hash, ImageIcon, Megaphone,
-  Paperclip, Pencil, Pin, PinOff, Plus, RotateCw, Search, Send, Trash2, X,
+  MessageCircle, Paperclip, Pencil, Pin, PinOff, Plus, RotateCw, Search,
+  Send, Trash2, UserPlus, X,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -27,17 +28,19 @@ import { useAuth } from '@/contexts/AuthContext'
 import { supabase } from '@/lib/supabase'
 import {
   ackNote, addReaction, createPinnedNote, deleteChatMessage, deletePinnedNote,
-  editChatMessage, fetchUnreadCounts, getAttachmentUrl, listChatChannels,
-  listChatMessages, listChatReactions, listNoteAcks, listPinnedNotes,
-  markChannelRead, removeReaction, searchChatMessages, sendChatMessage,
-  sendChatMessageWithAttachment, updatePinnedNote, uploadChatAttachment,
-  ATTACHMENT_MAX_BYTES, type PinnedNoteInput,
+  editChatMessage, fetchChatDirectory, fetchUnreadCounts, getAttachmentUrl,
+  listChatChannels, listChatMessages, listChatReactions, listNoteAcks,
+  listPinnedNotes, markChannelRead, openDm, removeReaction, searchChatMessages,
+  sendChatMessage, sendChatMessageWithAttachment, updatePinnedNote,
+  uploadChatAttachment, ATTACHMENT_MAX_BYTES, type PinnedNoteInput,
 } from '@/lib/api'
 import {
   NOTE_CATEGORY_LABEL, REACTION_EMOJIS,
-  type ChatChannel, type ChatMessage, type ChatReaction, type NoteAck,
-  type NoteCategory, type PinnedNote, type ReactionEmoji,
+  type ChatChannel, type ChatMessage, type ChatReaction, type DirectoryEntry,
+  type NoteAck, type NoteCategory, type PinnedNote, type ReactionEmoji,
 } from '@/lib/types'
+
+const escRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 const POLL_MS = 30_000
 const DELETE_WINDOW_MS = 15 * 60_000
@@ -249,6 +252,11 @@ export default function ChatPage() {
   const [showPinsMobile, setShowPinsMobile] = useState(false)
   const [noteDialog, setNoteDialog] = useState<{ open: boolean; editing: PinnedNote | null }>({ open: false, editing: null })
   const [ackListNote, setAckListNote] = useState<PinnedNote | null>(null)
+  // GĐ3 — danh bạ, DM, @mention
+  const [directory, setDirectory] = useState<DirectoryEntry[]>([])
+  const [showDmPicker, setShowDmPicker] = useState(false)
+  const [dmSearch, setDmSearch] = useState('')
+  const [pendingMentions, setPendingMentions] = useState<Map<string, string>>(new Map())
 
   const listRef = useRef<HTMLDivElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
@@ -256,6 +264,30 @@ export default function ChatPage() {
   activeIdRef.current = activeId
 
   const active = useMemo(() => channels.find(c => c.id === activeId) ?? null, [channels, activeId])
+
+  const dirById = useMemo(() => new Map(directory.map(d => [d.user_id, d])), [directory])
+
+  /** Tên hiển thị của kênh — DM lấy tên đối phương từ danh bạ. */
+  const channelLabel = useCallback((c: ChatChannel): string => {
+    if (c.type !== 'dm') return c.name
+    const partner = c.dm_user_a === userId ? c.dm_user_b : c.dm_user_a
+    return dirById.get(partner ?? '')?.display_name ?? 'Nhắn riêng'
+  }, [dirById, userId])
+
+  /** Phát hiện đang gõ @mention ở cuối ô soạn (fragment sau '@', không chứa khoảng trắng). */
+  const mentionFragment = useMemo(() => {
+    const m = draft.match(/@([^\s@]*)$/)
+    return m ? m[1] : null
+  }, [draft])
+
+  const mentionCandidates = useMemo(() => {
+    if (mentionFragment === null) return []
+    const q = mentionFragment.toLowerCase()
+    return directory
+      .filter(d => q === '' || d.display_name.toLowerCase().includes(q))
+      .slice(0, 6)
+  }, [mentionFragment, directory])
+
   const msgById = useMemo(() => {
     const m = new Map<string, ChatMessage>()
     for (const x of messages) m.set(x.id, x)
@@ -317,9 +349,13 @@ export default function ChatPage() {
     (async () => {
       setLoading(true); setError(null)
       try {
-        const [chs, un] = await Promise.all([listChatChannels(), fetchUnreadCounts()])
+        const [chs, un, dir] = await Promise.all([
+          listChatChannels(), fetchUnreadCounts(),
+          fetchChatDirectory().catch(() => [] as DirectoryEntry[]),
+        ])
         setChannels(chs)
         setUnread(un)
+        setDirectory(dir)
         await refreshNotesAndAcks()
         if (chs.length > 0) setActiveId(prev => prev || chs[0].id)
       } catch (e) {
@@ -355,6 +391,7 @@ export default function ChatPage() {
     if (activeId) {
       setReplyTo(null); setEditingMsg(null); setPendingFile(null)
       setSearchResults(null); setSearchTerm(''); setShowSearch(false)
+      setPendingMentions(new Map())
       void loadMessages(activeId)
     }
   }, [activeId, loadMessages])
@@ -459,14 +496,18 @@ export default function ChatPage() {
     if (!content && !pendingFile) return
     setSending(true); setError(null)
     try {
+      // GĐ3 — chỉ tính mention còn hiện diện trong nội dung lúc gửi
+      const mentions = [...pendingMentions.entries()]
+        .filter(([, name]) => content.includes('@' + name))
+        .map(([id]) => id)
       let msg: ChatMessage
       if (pendingFile) {
         const att = await uploadChatAttachment(activeId, pendingFile)
-        msg = await sendChatMessageWithAttachment(activeId, content || `📎 ${att.name}`, att, replyTo?.id)
+        msg = await sendChatMessageWithAttachment(activeId, content || `📎 ${att.name}`, att, replyTo?.id, mentions)
       } else {
-        msg = await sendChatMessage(activeId, content, replyTo?.id)
+        msg = await sendChatMessage(activeId, content, replyTo?.id, mentions)
       }
-      setDraft(''); setReplyTo(null); setPendingFile(null)
+      setDraft(''); setReplyTo(null); setPendingFile(null); setPendingMentions(new Map())
       setMessages(prev => prev.some(m => m.id === msg.id) ? prev : [...prev, msg])
       scrollToBottom()
     } catch (e) {
@@ -539,6 +580,35 @@ export default function ChatPage() {
     }
   }
 
+  // GĐ3 — mở kênh nhắn riêng với một thành viên
+  const onOpenDm = async (entry: DirectoryEntry) => {
+    setShowDmPicker(false); setDmSearch('')
+    try {
+      const chId = await openDm(entry.user_id)
+      setChannels(await listChatChannels())
+      setActiveId(chId)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Không mở được cuộc trò chuyện.')
+    }
+  }
+
+  /** GĐ3 — tô màu '@Tên' của những người thật sự được nhắc trong tin. */
+  const renderMsgContent = (m: ChatMessage): React.ReactNode => {
+    if (!m.mentions || m.mentions.length === 0) return m.content
+    const myName = profile?.employee?.ho_ten ?? profile?.user.cccd ?? ''
+    const names = m.mentions
+      .map(id => id === userId ? myName : dirById.get(id)?.display_name)
+      .filter((n): n is string => !!n)
+    if (names.length === 0) return m.content
+    const re = new RegExp(`@(${names.map(escRe).join('|')})`, 'g')
+    const parts = m.content.split(re)
+    return parts.map((part, i) =>
+      i % 2 === 1
+        ? <span key={i} className="rounded bg-primary/10 px-0.5 font-semibold text-primary">@{part}</span>
+        : part,
+    )
+  }
+
   const canDeleteMsg = (m: ChatMessage): boolean => {
     if (m.deleted_at) return false
     if (isAdmin) return true
@@ -583,11 +653,11 @@ export default function ChatPage() {
       )}
 
       <div className="grid flex-1 min-h-0 gap-3 lg:grid-cols-[220px_1fr_280px]">
-        {/* ── Kênh ── */}
+        {/* ── Kênh + Nhắn riêng ── */}
         <div className="rounded-lg border bg-card p-2 overflow-x-auto lg:overflow-y-auto">
           <div className="hidden lg:block px-2 pb-2 pt-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Kênh</div>
           <div className="flex gap-1 lg:flex-col">
-            {channels.map(c => {
+            {channels.filter(c => c.type !== 'dm').map(c => {
               const n = unread.get(c.id) ?? 0
               return (
                 <button
@@ -610,15 +680,63 @@ export default function ChatPage() {
               )
             })}
           </div>
+
+          {/* GĐ3 — Nhắn riêng */}
+          <div className="mt-2 hidden lg:flex items-center justify-between px-2 pb-1 pt-2 border-t">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Nhắn riêng</span>
+            <button
+              onClick={() => setShowDmPicker(true)}
+              className="rounded p-0.5 text-muted-foreground hover:text-primary"
+              title="Bắt đầu cuộc trò chuyện mới"
+            >
+              <UserPlus className="h-4 w-4" />
+            </button>
+          </div>
+          <div className="flex gap-1 lg:flex-col">
+            {/* Mobile: nút mở DM mới nằm cùng hàng chip */}
+            <button
+              onClick={() => setShowDmPicker(true)}
+              className="lg:hidden flex items-center gap-1.5 rounded-md px-3 py-2 text-sm text-muted-foreground hover:bg-accent whitespace-nowrap"
+            >
+              <UserPlus className="h-4 w-4" /> Nhắn riêng
+            </button>
+            {channels.filter(c => c.type === 'dm').map(c => {
+              const n = unread.get(c.id) ?? 0
+              return (
+                <button
+                  key={c.id}
+                  onClick={() => setActiveId(c.id)}
+                  className={`flex items-center gap-2 rounded-md px-3 py-2 text-sm whitespace-nowrap lg:whitespace-normal text-left transition-colors ${
+                    c.id === activeId
+                      ? 'bg-primary/10 text-primary font-semibold'
+                      : 'text-muted-foreground hover:bg-accent hover:text-accent-foreground'
+                  }`}
+                >
+                  <MessageCircle className="h-4 w-4 flex-shrink-0" />
+                  <span className="truncate">{channelLabel(c)}</span>
+                  {n > 0 && (
+                    <span className="ml-auto rounded-full bg-destructive px-1.5 text-[11px] font-bold text-destructive-foreground">
+                      {n > 99 ? '99+' : n}
+                    </span>
+                  )}
+                </button>
+              )
+            })}
+          </div>
         </div>
 
         {/* ── Luồng tin nhắn ── */}
         <div className="flex min-h-0 flex-col rounded-lg border bg-card">
           <div className="flex items-center gap-2 border-b px-4 py-2.5">
-            <Hash className="h-4 w-4 text-muted-foreground" />
-            <span className="text-sm font-semibold">{active?.name ?? '—'}</span>
+            {active?.type === 'dm'
+              ? <MessageCircle className="h-4 w-4 text-muted-foreground" />
+              : <Hash className="h-4 w-4 text-muted-foreground" />}
+            <span className="text-sm font-semibold">{active ? channelLabel(active) : '—'}</span>
             {active?.type === 'general' && (
               <span className="hidden sm:inline text-xs text-muted-foreground">· mọi thành viên</span>
+            )}
+            {active?.type === 'dm' && (
+              <span className="hidden sm:inline text-xs text-muted-foreground">· riêng tư giữa 2 người</span>
             )}
             <div className="ml-auto flex items-center gap-1">
               <Button
@@ -726,7 +844,7 @@ export default function ChatPage() {
                           )}
                           <div className="flex items-start gap-2">
                             <div className="min-w-0">
-                              <span className="whitespace-pre-wrap break-words text-sm">{m.content}</span>
+                              <span className="whitespace-pre-wrap break-words text-sm">{renderMsgContent(m)}</span>
                               {m.edited_at && (
                                 <span className="ml-1.5 text-[10px] text-muted-foreground">(đã sửa)</span>
                               )}
@@ -861,22 +979,43 @@ export default function ChatPage() {
                   </Button>
                 </>
               )}
-              <Textarea
-                value={draft}
-                onChange={e => setDraft(e.target.value)}
-                onKeyDown={e => {
-                  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void onSend() }
-                  if (e.key === 'Escape' && editingMsg) { setEditingMsg(null); setDraft('') }
-                }}
-                placeholder={
-                  editingMsg ? 'Sửa nội dung… (Enter lưu, Esc huỷ)'
-                  : active ? `Nhắn tin tới ${active.name}… (Enter gửi, Shift+Enter xuống dòng)` : 'Chọn kênh…'
-                }
-                rows={2}
-                maxLength={4000}
-                className="min-h-0 resize-none"
-                disabled={!active || sending}
-              />
+              <div className="relative min-w-0 flex-1">
+                {/* GĐ3 — dropdown @nhắc tên */}
+                {mentionFragment !== null && mentionCandidates.length > 0 && !editingMsg && (
+                  <div className="absolute bottom-full left-0 z-10 mb-1 w-64 rounded-md border bg-popover shadow-lg">
+                    <div className="border-b px-2.5 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Nhắc tên</div>
+                    {mentionCandidates.map(d => (
+                      <button
+                        key={d.user_id}
+                        onClick={() => {
+                          setDraft(prev => prev.replace(/@([^\s@]*)$/, '@' + d.display_name + ' '))
+                          setPendingMentions(prev => new Map(prev).set(d.user_id, d.display_name))
+                        }}
+                        className="flex w-full items-center justify-between gap-2 px-2.5 py-1.5 text-left text-sm hover:bg-accent"
+                      >
+                        <span className="truncate font-medium">{d.display_name}</span>
+                        {d.dept_name && <span className="flex-shrink-0 text-[11px] text-muted-foreground">{d.dept_name}</span>}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <Textarea
+                  value={draft}
+                  onChange={e => setDraft(e.target.value)}
+                  onKeyDown={e => {
+                    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void onSend() }
+                    if (e.key === 'Escape' && editingMsg) { setEditingMsg(null); setDraft('') }
+                  }}
+                  placeholder={
+                    editingMsg ? 'Sửa nội dung… (Enter lưu, Esc huỷ)'
+                    : active ? `Nhắn tin tới ${channelLabel(active)}… (@ để nhắc tên, Enter gửi)` : 'Chọn kênh…'
+                  }
+                  rows={2}
+                  maxLength={4000}
+                  className="min-h-0 resize-none"
+                  disabled={!active || sending}
+                />
+              </div>
               <Button
                 onClick={onSend}
                 disabled={sending || (!draft.trim() && !pendingFile)}
@@ -974,6 +1113,43 @@ export default function ChatPage() {
           onClose={() => setNoteDialog({ open: false, editing: null })}
           onSaved={() => { setNoteDialog({ open: false, editing: null }); void refreshNotesAndAcks() }}
         />
+      )}
+
+      {/* GĐ3 — dialog chọn người để nhắn riêng */}
+      {showDmPicker && (
+        <Dialog open onOpenChange={(o) => { if (!o) { setShowDmPicker(false); setDmSearch('') } }}>
+          <DialogContent onClose={() => { setShowDmPicker(false); setDmSearch('') }} className="max-w-sm">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <MessageCircle className="h-5 w-5 text-primary" /> Nhắn riêng
+              </DialogTitle>
+              <DialogDescription>Chọn thành viên để bắt đầu cuộc trò chuyện riêng tư.</DialogDescription>
+            </DialogHeader>
+            <Input
+              autoFocus
+              value={dmSearch}
+              onChange={e => setDmSearch(e.target.value)}
+              placeholder="Tìm theo tên…"
+            />
+            <div className="max-h-64 overflow-y-auto rounded-md border">
+              {directory
+                .filter(d => !dmSearch.trim() || d.display_name.toLowerCase().includes(dmSearch.trim().toLowerCase()))
+                .map(d => (
+                  <button
+                    key={d.user_id}
+                    onClick={() => onOpenDm(d)}
+                    className="flex w-full items-center justify-between gap-2 border-b px-3 py-2 text-left text-sm last:border-b-0 hover:bg-accent"
+                  >
+                    <span className="truncate font-medium">{d.display_name}</span>
+                    {d.dept_name && <span className="flex-shrink-0 text-xs text-muted-foreground">{d.dept_name}</span>}
+                  </button>
+                ))}
+              {directory.length === 0 && (
+                <div className="px-3 py-4 text-center text-sm text-muted-foreground">Không tải được danh bạ.</div>
+              )}
+            </div>
+          </DialogContent>
+        </Dialog>
       )}
 
       {ackListNote && (
