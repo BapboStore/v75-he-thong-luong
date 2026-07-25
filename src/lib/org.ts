@@ -29,8 +29,12 @@ export const ORG = {
 export const AUTHOR = {
   /** Họ tên tác giả — chủ sở hữu quyền tác giả phần mềm. */
   name: 'Đàm Mạnh Cường',
-  /** Dòng credit hiển thị ở footer / phiếu lương / file xuất. */
-  credit: 'Tác giả phần mềm: Đàm Mạnh Cường — Phần mềm lưu hành nội bộ V75',
-  /** Logo cá nhân chữ C độc quyền của tác giả (ĐMC). */
+  /** Dòng 1 credit (nhãn tiếng Anh) — hiển thị kèm © + năm. */
+  creditLine1: 'Software Author: Đàm Mạnh Cường',
+  /** Dòng 2 credit. */
+  creditLine2: 'Phần mềm lưu hành nội bộ V75',
+  /** Bản gộp 1 dòng — dùng cho nơi không xuống dòng được (Props Excel...). */
+  credit: 'Software Author: Đàm Mạnh Cường — Phần mềm lưu hành nội bộ V75',
+  /** Logo cá nhân 3D chữ MC độc quyền của tác giả. */
   logoUrl: '/author-logo.svg',
 } as const

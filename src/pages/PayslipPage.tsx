@@ -154,8 +154,10 @@ export default function PayslipPage() {
         <div ref={printableRef} className="theme-light bg-background text-foreground p-4 rounded-lg border">
           <Letterhead monthYear={current.month_year} />
           <PayslipDetail r={current} />
-          <div className="mt-4 border-t pt-2 text-center text-[10px] text-muted-foreground">
-            {AUTHOR.credit}
+          <div className="mt-4 border-t pt-2 text-center text-[10px] leading-tight text-muted-foreground">
+            © {new Date().getFullYear()} {AUTHOR.creditLine1}
+            <br />
+            {AUTHOR.creditLine2}
           </div>
         </div>
       )}

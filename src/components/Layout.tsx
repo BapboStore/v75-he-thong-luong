@@ -34,10 +34,12 @@ export function Layout() {
             <Outlet />
           </Suspense>
         </main>
-        <footer className="flex items-center justify-center gap-1.5 border-t bg-background px-4 py-1.5 text-center text-[11px] text-muted-foreground">
-          <img src={AUTHOR.logoUrl} alt="" className="h-4 w-4" aria-hidden />
+        <footer className="flex items-center justify-center gap-2 border-t bg-background px-4 py-1.5 text-center text-[11px] leading-tight text-muted-foreground">
+          <img src={AUTHOR.logoUrl} alt="" className="h-6 w-6" aria-hidden />
           <span>
-            © {new Date().getFullYear()} {AUTHOR.credit}
+            © {new Date().getFullYear()} {AUTHOR.creditLine1}
+            <br />
+            {AUTHOR.creditLine2}
           </span>
         </footer>
       </div>

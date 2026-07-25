@@ -187,9 +187,13 @@ export default function LoginPage() {
         <p className="mt-6 text-center text-xs text-muted-foreground">
           Quên mật khẩu vui lòng liên hệ quản trị hệ thống.
         </p>
-        <p className="mt-2 flex items-center justify-center gap-1.5 text-center text-xs text-muted-foreground">
-          <img src={AUTHOR.logoUrl} alt="" className="h-4 w-4" aria-hidden />
-          <span>© {new Date().getFullYear()} {AUTHOR.credit}</span>
+        <p className="mt-2 flex items-center justify-center gap-2 text-center text-xs leading-snug text-muted-foreground">
+          <img src={AUTHOR.logoUrl} alt="" className="h-6 w-6" aria-hidden />
+          <span>
+            © {new Date().getFullYear()} {AUTHOR.creditLine1}
+            <br />
+            {AUTHOR.creditLine2}
+          </span>
         </p>
       </div>
     </div>

@@ -1,16 +1,36 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Logo tác giả Đàm Mạnh Cường">
-  <!-- Logo độc quyền của tác giả Đàm Mạnh Cường (ĐMC) — © 2026. Không sử dụng lại khi chưa được phép. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Logo tác giả Đàm Mạnh Cường (MC)">
+  <!-- Logo độc quyền của tác giả Đàm Mạnh Cường (MC) — © 2026. Không sử dụng lại khi chưa được phép. -->
   <defs>
-    <linearGradient id="dmc-g" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#0ea5e9"/>
-      <stop offset="1" stop-color="#1e3a8a"/>
+    <radialGradient id="dmc-sphere" cx="0.35" cy="0.28" r="0.95">
+      <stop offset="0" stop-color="#38bdf8"/>
+      <stop offset="0.55" stop-color="#0284c7"/>
+      <stop offset="1" stop-color="#0f2a6b"/>
+    </radialGradient>
+    <linearGradient id="dmc-metal" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="0.55" stop-color="#e2e8f0"/>
+      <stop offset="1" stop-color="#94a3b8"/>
+    </linearGradient>
+    <linearGradient id="dmc-gold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fde68a"/>
+      <stop offset="1" stop-color="#d97706"/>
     </linearGradient>
   </defs>
-  <circle cx="32" cy="32" r="30" fill="url(#dmc-g)"/>
-  <circle cx="32" cy="32" r="27.5" fill="none" stroke="#ffffff" stroke-opacity="0.28" stroke-width="1.4"/>
-  <!-- Chữ C vẽ path thủ công (không dùng font) — nét dày, đầu bo tròn -->
-  <path d="M45.2 21.2 A16.8 16.8 0 1 0 45.2 42.8"
-        fill="none" stroke="#ffffff" stroke-width="8.2" stroke-linecap="round"/>
-  <!-- Viên kim cương vàng trong khoảng mở chữ C — dấu ấn "Đ" của Đàm -->
-  <path d="M49.4 32 l4.3 -4.3 4.3 4.3 -4.3 4.3 z" fill="#fbbf24"/>
+  <!-- Bóng đổ dưới đáy tạo chiều sâu 3D -->
+  <ellipse cx="32" cy="59.5" rx="21" ry="3.4" fill="#0f2a6b" opacity="0.35"/>
+  <!-- Khối cầu 3D -->
+  <circle cx="32" cy="31" r="28.5" fill="url(#dmc-sphere)"/>
+  <circle cx="32" cy="31" r="26" fill="none" stroke="#ffffff" stroke-opacity="0.35" stroke-width="1.2"/>
+  <!-- Vệt bóng gloss phía trên -->
+  <ellipse cx="24.5" cy="17" rx="15.5" ry="8.5" fill="#ffffff" opacity="0.22"/>
+  <!-- Chữ MC nổi khối: 3 lớp extrusion tối phía dưới + mặt kim loại sáng -->
+  <g font-family="Arial, Helvetica, sans-serif" font-weight="900" font-size="21"
+     text-anchor="middle" letter-spacing="-1">
+    <text x="32" y="40.6" fill="#081a45">MC</text>
+    <text x="32" y="39.8" fill="#0b2559">MC</text>
+    <text x="32" y="39" fill="#123a7d">MC</text>
+    <text x="32" y="38.2" fill="url(#dmc-metal)" stroke="#0f2a6b" stroke-width="0.35">MC</text>
+  </g>
+  <!-- Viên kim cương vàng — dấu ấn "Đ" của Đàm -->
+  <path d="M32 45.5 l3.6 3.6 -3.6 3.6 -3.6 -3.6 z" fill="url(#dmc-gold)" stroke="#92400e" stroke-width="0.4"/>
 </svg>

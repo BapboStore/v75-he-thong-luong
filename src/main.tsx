@@ -9,7 +9,7 @@ initTheme()
 
 // Dấu ấn tác giả — quyền nhân thân, không gỡ bỏ.
 console.info(
-  '%c© Đàm Mạnh Cường %c Tác giả phần mềm — Phần mềm lưu hành nội bộ V75 ',
+  '%c© Đàm Mạnh Cường %c Software Author — Phần mềm lưu hành nội bộ V75 ',
   'background:#0ea5e9;color:#fff;font-weight:bold;padding:2px 6px;border-radius:3px 0 0 3px',
   'background:#1e3a8a;color:#fff;padding:2px 6px;border-radius:0 3px 3px 0',
 )
