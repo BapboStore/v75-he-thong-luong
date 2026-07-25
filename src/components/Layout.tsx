@@ -2,6 +2,7 @@ import { Suspense, useState } from 'react'
 import { Outlet } from 'react-router-dom'
 import { Sidebar } from './Sidebar'
 import { Header } from './Header'
+import { AUTHOR } from '@/lib/org'
 
 export function Layout() {
   const [sidebarOpen, setSidebarOpen] = useState(false)
@@ -33,6 +34,12 @@ export function Layout() {
             <Outlet />
           </Suspense>
         </main>
+        <footer className="flex items-center justify-center gap-1.5 border-t bg-background px-4 py-1.5 text-center text-[11px] text-muted-foreground">
+          <img src={AUTHOR.logoUrl} alt="" className="h-4 w-4" aria-hidden />
+          <span>
+            © {new Date().getFullYear()} {AUTHOR.credit}
+          </span>
+        </footer>
       </div>
     </div>
   )

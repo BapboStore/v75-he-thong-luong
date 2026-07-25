@@ -7,7 +7,7 @@ import { Label } from '@/components/ui/label'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { useAuth } from '@/contexts/AuthContext'
-import { ORG } from '@/lib/org'
+import { ORG, AUTHOR } from '@/lib/org'
 import { isValidCccd } from '@/lib/utils'
 import { callAuthLockout } from '@/lib/api'
 
@@ -185,7 +185,11 @@ export default function LoginPage() {
         </Card>
 
         <p className="mt-6 text-center text-xs text-muted-foreground">
-          © {new Date().getFullYear()} V75 – Quên mật khẩu vui lòng liên hệ quản trị hệ thống.
+          Quên mật khẩu vui lòng liên hệ quản trị hệ thống.
+        </p>
+        <p className="mt-2 flex items-center justify-center gap-1.5 text-center text-xs text-muted-foreground">
+          <img src={AUTHOR.logoUrl} alt="" className="h-4 w-4" aria-hidden />
+          <span>© {new Date().getFullYear()} {AUTHOR.credit}</span>
         </p>
       </div>
     </div>

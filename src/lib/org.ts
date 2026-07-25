@@ -21,3 +21,16 @@ export const ORG = {
    */
   logoUrl: '/logo.png',
 } as const
+
+/**
+ * Thông tin tác giả phần mềm — quyền nhân thân theo Luật Sở hữu trí tuệ,
+ * KHÔNG được gỡ bỏ khỏi sản phẩm dưới mọi hình thức.
+ */
+export const AUTHOR = {
+  /** Họ tên tác giả — chủ sở hữu quyền tác giả phần mềm. */
+  name: 'Đàm Mạnh Cường',
+  /** Dòng credit hiển thị ở footer / phiếu lương / file xuất. */
+  credit: 'Tác giả phần mềm: Đàm Mạnh Cường — Phần mềm lưu hành nội bộ V75',
+  /** Logo cá nhân chữ C độc quyền của tác giả (ĐMC). */
+  logoUrl: '/author-logo.svg',
+} as const

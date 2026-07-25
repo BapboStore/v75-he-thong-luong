@@ -1,0 +1,35 @@
+GIẤY PHÉP SỬ DỤNG PHẦN MỀM — HỆ THỐNG QUẢN LÝ TIỀN LƯƠNG V75
+=============================================================
+
+Tác giả & chủ sở hữu quyền tác giả: ĐÀM MẠNH CƯỜNG
+Bản quyền © Đàm Mạnh Cường. Bảo lưu mọi quyền (All rights reserved).
+
+1. NGUỒN GỐC TÁC PHẨM
+   Phần mềm này do tác giả Đàm Mạnh Cường tự viết theo sở thích cá nhân,
+   bằng thời gian, thiết bị và tài khoản dịch vụ cá nhân; KHÔNG thuộc
+   nhiệm vụ được đơn vị giao hoặc trả thù lao để thực hiện. Do đó toàn bộ
+   quyền tác giả (bao gồm quyền nhân thân và quyền tài sản) thuộc về cá
+   nhân tác giả theo Luật Sở hữu trí tuệ Việt Nam.
+
+2. PHẠM VI SỬ DỤNG
+   Phần mềm được cấp quyền sử dụng NỘI BỘ cho Trung Tâm Vận Tải Đối Ngoại
+   V75. Nghiêm cấm sao chép, phân phối, cho thuê, bán lại, sửa đổi hoặc
+   tạo tác phẩm phái sinh khi chưa có sự đồng ý bằng văn bản của tác giả.
+
+3. DẤU ẤN TÁC GIẢ
+   Dòng ghi nhận "Tác giả phần mềm: Đàm Mạnh Cường — Phần mềm lưu hành
+   nội bộ V75" và logo cá nhân chữ C (ĐMC) là quyền đứng tên tác giả —
+   quyền nhân thân được pháp luật bảo hộ vô thời hạn. Mọi hành vi gỡ bỏ,
+   che giấu hoặc thay thế thông tin này đều là hành vi xâm phạm quyền
+   tác giả.
+
+4. THƯ VIỆN MÃ NGUỒN MỞ
+   Phần mềm có sử dụng các thư viện mã nguồn mở (React, Vite, Tailwind,
+   jsPDF, SheetJS...) theo giấy phép tương ứng của từng thư viện
+   (MIT/Apache). Giấy phép này chỉ áp dụng cho phần mã nguồn do tác giả
+   viết.
+
+5. MIỄN TRỪ TRÁCH NHIỆM
+   Phần mềm được cung cấp "NGUYÊN TRẠNG" (AS IS), không kèm bất kỳ bảo
+   đảm nào. Tác giả không chịu trách nhiệm cho thiệt hại phát sinh từ
+   việc sử dụng phần mềm.

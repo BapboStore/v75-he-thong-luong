@@ -9,7 +9,7 @@ import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
 import { listMySalaryRecords } from '@/lib/api'
 import { useAuth } from '@/contexts/AuthContext'
-import { ORG } from '@/lib/org'
+import { ORG, AUTHOR } from '@/lib/org'
 import { fmtVND } from '@/lib/utils'
 import { exportPayslipToPdf } from '@/lib/pdf'
 import { SR_STATUS_LABEL, type SalaryRecord, type SalaryRecordStatus } from '@/lib/types'
@@ -154,6 +154,9 @@ export default function PayslipPage() {
         <div ref={printableRef} className="theme-light bg-background text-foreground p-4 rounded-lg border">
           <Letterhead monthYear={current.month_year} />
           <PayslipDetail r={current} />
+          <div className="mt-4 border-t pt-2 text-center text-[10px] text-muted-foreground">
+            {AUTHOR.credit}
+          </div>
         </div>
       )}
     </div>

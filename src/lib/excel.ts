@@ -13,6 +13,7 @@
  * cần backend.
  */
 import * as XLSX from 'xlsx'
+import { AUTHOR } from './org'
 import type { ActivityLog, Department, SalaryRecord } from '@/lib/types'
 import { LOG_OP_LABEL, parseLogAction } from '@/lib/types'
 
@@ -117,6 +118,7 @@ export function exportSalaryToExcel({ records, department, monthYear }: ExportSa
   }
 
   const wb = XLSX.utils.book_new()
+  wb.Props = { Author: AUTHOR.name, Company: AUTHOR.credit }
 
   // --- Sheet 1: tiêu đề ---
   const titleAoA: (string | number)[][] = [
@@ -339,6 +341,7 @@ export function exportSalaryReportToExcel({ summaries, records, monthYear }: Exp
   if (summaries.length === 0) throw new Error('Không có dữ liệu để xuất.')
 
   const wb = XLSX.utils.book_new()
+  wb.Props = { Author: AUTHOR.name, Company: AUTHOR.credit }
 
   // ─── Sheet 1: Tổng hợp theo phòng ban ──────────────────────────────────────
   const titleAoA = [
