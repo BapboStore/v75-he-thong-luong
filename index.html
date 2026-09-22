@@ -14,6 +14,15 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#0ea5e9" />
     <link rel="manifest" href="/manifest.json" />
+    <!--
+      iOS/iPadOS Safari KHÔNG đọc "display: standalone" trong manifest.json
+      (khác Android Chrome / Windows Edge) — thiếu bộ thẻ apple-mobile-web-app-*
+      bên dưới thì "Thêm vào MH chính" chỉ tạo bookmark mở trong Safari kèm
+      đầy đủ thanh địa chỉ, KHÔNG phải app độc lập toàn màn hình.
+    -->
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="V75 Lương" />
     <link rel="apple-touch-icon" href="/logo.png" />
     <title>V75 – Hệ thống Quản lý Tiền lương</title>
   </head>

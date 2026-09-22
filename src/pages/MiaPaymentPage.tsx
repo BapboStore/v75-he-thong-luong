@@ -15,8 +15,8 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  ArrowLeft, Banknote, Check, FileDown, FileText, Fuel, Loader2, Paperclip, Plus,
-  Printer, Route, RotateCw, Send, Trash2, X,
+  ArrowLeft, Banknote, Check, FileDown, FileSpreadsheet, FileText, Fuel, Loader2, Paperclip, Plus,
+  Printer, Route, RotateCw, Send, Trash2, Upload, X,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -38,7 +38,9 @@ import { fmtVND } from '@/lib/utils'
 import { ORG } from '@/lib/org'
 import { exportElementToPdf } from '@/lib/pdf'
 import { soTienBangChu } from '@/lib/vnWords'
+import { exportHtmlToWord, exportMiaExcel, printMiaElement, type MiaExcelSection } from '@/lib/miaExport'
 import { extractInvoiceData, type ExtractedInvoiceData } from '@/lib/invoiceExtract'
+import { aggregateVetcByMonth, parseVetcExport, type VetcMonthAggregate, type VetcParseResult } from '@/lib/vetcImport'
 import {
   createMiaBatch, createMiaFuelItem, createMiaOvernightItem, createMiaTollItem,
   decideMiaBatch, deleteMiaBatch, deleteMiaFuelItem, deleteMiaInvoiceFile,
@@ -84,10 +86,14 @@ function todayVn(): string {
 
 // ─── In bảng kê ra PDF — dùng chung khung xem trước cho cả 3 bảng kê ─────────
 
-function PrintPreviewDialog({ title, fileName, onClose, children }: {
+function PrintPreviewDialog({ title, fileName, orientation = 'landscape', onClose, onExportExcel, onExportWord, children }: {
   title: string
   fileName: string
+  orientation?: 'portrait' | 'landscape'
   onClose: () => void
+  /** Tuỳ chọn — mỗi tab tự dựng dữ liệu Excel/Word riêng từ đúng số liệu đang có (không đọc lại DOM). */
+  onExportExcel?: () => void
+  onExportWord?: () => void
   children: React.ReactNode
 }) {
   const ref = useRef<HTMLDivElement>(null)
@@ -98,7 +104,7 @@ function PrintPreviewDialog({ title, fileName, onClose, children }: {
     if (!ref.current) return
     setBusy(true); setError(null)
     try {
-      await exportElementToPdf({ element: ref.current, fileName, title, format: 'a4', orientation: 'landscape' })
+      await exportElementToPdf({ element: ref.current, fileName, title, format: 'a4', orientation })
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Không xuất được PDF.')
     } finally {
@@ -106,20 +112,31 @@ function PrintPreviewDialog({ title, fileName, onClose, children }: {
     }
   }
 
+  const onPrint = () => {
+    if (!ref.current) return
+    printMiaElement(ref.current, orientation)
+  }
+
   return (
     <Dialog open onOpenChange={(o) => { if (!o) onClose() }}>
       <DialogContent onClose={onClose} className="max-w-5xl">
         <DialogHeader className="print:hidden">
           <DialogTitle className="flex items-center gap-2"><Printer className="h-5 w-5 text-primary" /> {title}</DialogTitle>
-          <DialogDescription>Xem trước bảng kê theo đúng mẫu giấy — tải PDF hoặc in trực tiếp.</DialogDescription>
+          <DialogDescription>Xem trước bảng kê theo đúng mẫu giấy (khổ A4) — tải PDF/Word/Excel hoặc in trực tiếp.</DialogDescription>
         </DialogHeader>
         {error && <Alert variant="destructive" className="print:hidden"><AlertDescription>{error}</AlertDescription></Alert>}
         <div ref={ref} className="theme-light bg-white text-black p-4 rounded-md border overflow-x-auto">
           {children}
         </div>
-        <DialogFooter className="print:hidden">
+        <DialogFooter className="print:hidden flex-wrap">
           <Button variant="outline" onClick={onClose}>Đóng</Button>
-          <Button variant="secondary" onClick={() => window.print()}><Printer className="mr-1.5 h-4 w-4" /> In</Button>
+          {onExportExcel && (
+            <Button variant="secondary" onClick={onExportExcel}><FileSpreadsheet className="mr-1.5 h-4 w-4" /> Tải Excel</Button>
+          )}
+          {onExportWord && (
+            <Button variant="secondary" onClick={onExportWord}><FileText className="mr-1.5 h-4 w-4" /> Tải Word</Button>
+          )}
+          <Button variant="secondary" onClick={onPrint}><Printer className="mr-1.5 h-4 w-4" /> In</Button>
           <Button onClick={onExportPdf} disabled={busy}>
             {busy ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <FileDown className="mr-1.5 h-4 w-4" />}
             {busy ? 'Đang xuất…' : 'Tải PDF'}
@@ -324,6 +341,121 @@ function OvernightPrintContent({ batch, items }: { batch: MiaPaymentBatch; items
       <PrintSignBlock name={batch.employee_name} />
     </div>
   )
+}
+
+// ─── Dựng dữ liệu Excel/Word từ cùng số liệu bảng kê (dùng chung nút Tải PDF/Word/Excel) ──
+
+function wordSignBlock(name: string | null): string {
+  return `<p>&nbsp;</p><table style="border:none;width:100%"><tr><td style="border:none;width:60%"></td>
+    <td style="border:none;text-align:center">${todayVn()}<br/><b>Lái xe</b><br/><i>(Ký, ghi rõ họ và tên)</i>
+    <br/><br/><br/><br/>${name ?? ''}</td></tr></table>`
+}
+
+function fuelToExcel(batch: MiaPaymentBatch, items: MiaFuelItem[]): MiaExcelSection {
+  const total = items.reduce((s, i) => s + Number(i.tong_cong || 0), 0)
+  return {
+    metaRows: [
+      ['Hoá đơn Xăng, Dầu phục vụ MIA — Mẫu số C24-HD'],
+      [`Từ ngày ${fmtDate(batch.tu_ngay)} đến ngày ${fmtDate(batch.den_ngay)}`],
+      ['Họ tên lái xe (người mua)', batch.employee_name ?? '', 'Giấy đi đường số', batch.gddd_so ?? ''],
+      ['Đội', batch.doi ?? '', 'Mia đợt', batch.mia_dot],
+      ['Mác xe', batch.mac_xe ?? '', 'Biển số', batch.bien_so ?? ''],
+    ],
+    header: ['STT', 'Ngày', 'Số hoá đơn', 'Đơn vị bán', 'Số lượng (lít)', 'Thuế GTGT', 'Tổng cộng'],
+    rows: items.map((it, i) => [i + 1, fmtDate(it.ngay), it.so_hoa_don ?? '', it.don_vi_ban ?? '', it.so_luong_lit ?? '', it.thue_gtgt ?? 0, it.tong_cong]),
+    totalRow: ['', '', '', '', '', 'Tổng cộng', total],
+    soTienBangChu: soTienBangChu(total),
+    ghiChu: `Kèm theo: ${items.length} hoá đơn.`,
+    nguoiKy: batch.employee_name ?? '',
+  }
+}
+
+function fuelToWordHtml(batch: MiaPaymentBatch, items: MiaFuelItem[]): string {
+  const total = items.reduce((s, i) => s + Number(i.tong_cong || 0), 0)
+  const rows = items.map((it, i) => `<tr>
+    <td style="text-align:center">${i + 1}</td><td>${it.ngay ? fmtDate(it.ngay) : ''}</td><td>${it.so_hoa_don ?? ''}</td>
+    <td>${it.don_vi_ban ?? ''}</td><td style="text-align:right">${it.so_luong_lit ?? ''}</td>
+    <td style="text-align:right">${it.thue_gtgt ? fmtVND(it.thue_gtgt) : ''}</td><td style="text-align:right">${fmtVND(it.tong_cong)}</td>
+  </tr>`).join('')
+  return `<p><b>${ORG.name}</b><br/>Đội ${batch.doi || 'Mia'}</p>
+    <h2 style="text-align:center">BẢNG KÊ MUA HÀNG</h2>
+    <p style="text-align:center">Hoá đơn Xăng, Dầu phục vụ MIA<br/>Từ ngày ${fmtDate(batch.tu_ngay)} đến ngày ${fmtDate(batch.den_ngay)}</p>
+    <p>Họ tên lái xe (người mua): <b>${batch.employee_name ?? ''}</b> — Giấy đi đường số: ${batch.gddd_so ?? ''}<br/>
+    Đội: ${batch.doi ?? ''} — Mia đợt: ${batch.mia_dot}<br/>Mác xe: ${batch.mac_xe ?? ''} — Biển số: ${batch.bien_so ?? ''}</p>
+    <table><thead><tr><th>STT</th><th>Ngày</th><th>Số hoá đơn</th><th>Đơn vị bán</th><th>Số lượng (lít)</th><th>Thuế GTGT</th><th>Tổng cộng</th></tr></thead>
+    <tbody>${rows}<tr><td colspan="6" style="text-align:center"><b>Tổng cộng</b></td><td style="text-align:right"><b>${fmtVND(total)}</b></td></tr></tbody></table>
+    <p>Tổng số tiền (viết bằng chữ): <i>${soTienBangChu(total)}</i><br/>Kèm theo: ${items.length} hoá đơn.</p>
+    ${wordSignBlock(batch.employee_name)}`
+}
+
+function tollToExcel(batch: MiaPaymentBatch, items: MiaTollItem[]): MiaExcelSection {
+  const total = items.reduce((s, i) => s + Number(i.tong_tien || 0), 0)
+  return {
+    metaRows: [
+      [`(từ ${fmtDate(batch.tu_ngay)} đến ${fmtDate(batch.den_ngay)})`],
+      ['Họ tên lái xe (người mua)', batch.employee_name ?? '', 'Giấy đi đường số', batch.gddd_so ?? ''],
+      ['Đội', batch.doi ?? '', 'Mia đợt', batch.mia_dot],
+      ['Mác xe', batch.mac_xe ?? '', 'Biển số', batch.bien_so ?? ''],
+    ],
+    header: ['STT', 'Tháng', 'Số lệnh', 'Tuyến đường', 'SL vé ETC', 'Tiền vé ETC', 'SL vé giấy', 'Tiền vé giấy', 'Tổng tiền'],
+    rows: items.map((it, i) => [i + 1, it.thang_thuc_hien ?? '', it.so_lenh ?? '', it.tuyen_duong ?? '', it.ve_etc_sl ?? 0, it.ve_etc_tien ?? 0, it.ve_giay_sl ?? 0, it.ve_giay_tien ?? 0, it.tong_tien]),
+    totalRow: ['', '', '', '', '', '', '', 'Tổng cộng', total],
+    soTienBangChu: soTienBangChu(total),
+    ghiChu: `Kèm theo: ${items.length} vé (hoá đơn).`,
+    nguoiKy: batch.employee_name ?? '',
+  }
+}
+
+function tollToWordHtml(batch: MiaPaymentBatch, items: MiaTollItem[]): string {
+  const total = items.reduce((s, i) => s + Number(i.tong_tien || 0), 0)
+  const rows = items.map((it, i) => `<tr>
+    <td style="text-align:center">${i + 1}</td><td>${it.thang_thuc_hien ?? ''}</td><td>${it.so_lenh ?? ''}</td><td>${it.tuyen_duong ?? ''}</td>
+    <td style="text-align:right">${it.ve_etc_sl ?? ''}</td><td style="text-align:right">${it.ve_etc_tien ? fmtVND(it.ve_etc_tien) : ''}</td>
+    <td style="text-align:right">${it.ve_giay_sl ?? ''}</td><td style="text-align:right">${it.ve_giay_tien ? fmtVND(it.ve_giay_tien) : ''}</td>
+    <td style="text-align:right">${fmtVND(it.tong_tien)}</td></tr>`).join('')
+  return `<p><b>${ORG.name}</b><br/>Đội ${batch.doi || 'Mia'}</p>
+    <h2 style="text-align:center">BẢNG KÊ PHÍ CẦU ĐƯỜNG</h2>
+    <p style="text-align:center">(từ ${fmtDate(batch.tu_ngay)} đến ${fmtDate(batch.den_ngay)})</p>
+    <p>Họ tên lái xe (người mua): <b>${batch.employee_name ?? ''}</b> — Giấy đi đường số: ${batch.gddd_so ?? ''}<br/>
+    Đội: ${batch.doi ?? ''} — Mia đợt: ${batch.mia_dot}<br/>Mác xe: ${batch.mac_xe ?? ''} — Biển số: ${batch.bien_so ?? ''}</p>
+    <table><thead><tr><th>STT</th><th>Tháng</th><th>Số lệnh</th><th>Tuyến đường</th><th>SL ETC</th><th>Tiền ETC</th><th>SL giấy</th><th>Tiền giấy</th><th>Tổng tiền</th></tr></thead>
+    <tbody>${rows}<tr><td colspan="8" style="text-align:center"><b>Tổng cộng</b></td><td style="text-align:right"><b>${fmtVND(total)}</b></td></tr></tbody></table>
+    <p>Tổng số tiền (viết bằng chữ): <i>${soTienBangChu(total)}</i><br/>Kèm theo: ${items.length} vé (hoá đơn).</p>
+    ${wordSignBlock(batch.employee_name)}`
+}
+
+function overnightToExcel(batch: MiaPaymentBatch, items: MiaOvernightItem[]): MiaExcelSection {
+  const total = items.reduce((s, i) => s + Number(i.tong_tien || 0), 0)
+  return {
+    metaRows: [
+      [`Mia đợt ${batch.mia_dot} — (từ ${fmtDate(batch.tu_ngay)} đến ${fmtDate(batch.den_ngay)})`],
+      ['Họ tên lái xe', batch.employee_name ?? '', 'Giấy đi đường số', batch.gddd_so ?? ''],
+      ['Loại xe', batch.mac_xe ?? '', 'Biển số', batch.bien_so ?? ''],
+    ],
+    header: ['STT', 'Nơi công tác', 'Từ ngày', 'Đến ngày', 'Số đêm', 'Phụ cấp/đêm', 'Tổng tiền'],
+    rows: items.map((it, i) => [i + 1, it.noi_cong_tac ?? '', fmtDate(it.tu_ngay), fmtDate(it.den_ngay), it.so_dem, it.phu_cap_dem, it.tong_tien]),
+    totalRow: ['', '', '', '', '', 'Tổng cộng', total],
+    soTienBangChu: soTienBangChu(total),
+    nguoiKy: batch.employee_name ?? '',
+  }
+}
+
+function overnightToWordHtml(batch: MiaPaymentBatch, items: MiaOvernightItem[]): string {
+  const total = items.reduce((s, i) => s + Number(i.tong_tien || 0), 0)
+  const rows = items.map((it, i) => `<tr>
+    <td style="text-align:center">${i + 1}</td><td>${batch.employee_name ?? ''}</td><td>${batch.gddd_so ?? ''}</td>
+    <td>${batch.mac_xe ?? ''}</td><td>${batch.bien_so ?? ''}</td><td>${it.noi_cong_tac ?? ''}</td>
+    <td>${it.tu_ngay ? fmtDate(it.tu_ngay) : ''}</td><td>${it.den_ngay ? fmtDate(it.den_ngay) : ''}</td>
+    <td style="text-align:right">${it.so_dem}</td><td style="text-align:right">${fmtVND(it.phu_cap_dem)}</td>
+    <td style="text-align:right">${fmtVND(it.tong_tien)}</td></tr>`).join('')
+  return `<p><b>${ORG.name}</b><br/>Đội ${batch.doi || 'Mia'}</p>
+    <h2 style="text-align:center">BẢNG KÊ THANH TOÁN LƯU ĐÊM MIA ĐỢT ${batch.mia_dot}</h2>
+    <p style="text-align:center">(từ ${fmtDate(batch.tu_ngay)} đến ${fmtDate(batch.den_ngay)})</p>
+    <table><thead><tr><th>TT</th><th>Họ và tên lái xe</th><th>GĐĐ số</th><th>Loại xe</th><th>Biển số</th><th>Nơi công tác</th>
+    <th>Từ ngày</th><th>Đến ngày</th><th>Số đêm</th><th>Phụ cấp/đêm</th><th>Tổng tiền</th></tr></thead>
+    <tbody>${rows}<tr><td colspan="10" style="text-align:center"><b>Tổng cộng</b></td><td style="text-align:right"><b>${fmtVND(total)}</b></td></tr></tbody></table>
+    <p>Tổng số tiền (viết bằng chữ): <i>${soTienBangChu(total)}</i></p>
+    ${wordSignBlock(batch.employee_name)}`
 }
 
 // ─── Đính kèm hoá đơn (PDF/XML) — dùng chung cho mọi dòng kê + cả đợt ────────
@@ -641,7 +773,9 @@ function FuelTab({ batch, batchId, editable, items, files, onItemsChange, onFile
         <div className="text-sm">Tổng tiền nhiên liệu: <span className="font-bold text-primary">{fmtVND(total)}</span></div>
       </div>
       {showPrint && (
-        <PrintPreviewDialog title="Bảng kê xăng dầu" fileName={`BangKeXangDau_MiaDot${batch.mia_dot}_${batch.employee_name ?? ''}`} onClose={() => setShowPrint(false)}>
+        <PrintPreviewDialog title="Bảng kê xăng dầu" fileName={`BangKeXangDau_MiaDot${batch.mia_dot}_${batch.employee_name ?? ''}`} onClose={() => setShowPrint(false)}
+          onExportExcel={() => exportMiaExcel('BẢNG KÊ MUA HÀNG — Hoá đơn Xăng, Dầu phục vụ MIA (Mẫu C24-HD)', `BangKeXangDau_MiaDot${batch.mia_dot}_${batch.employee_name ?? ''}`, fuelToExcel(batch, items))}
+          onExportWord={() => exportHtmlToWord(fuelToWordHtml(batch, items), 'Bảng kê xăng dầu', `BangKeXangDau_MiaDot${batch.mia_dot}_${batch.employee_name ?? ''}`)}>
           <FuelPrintContent batch={batch} items={items} />
         </PrintPreviewDialog>
       )}
@@ -721,6 +855,144 @@ function TollRow({ item, editable, files, onChanged, onDeleted }: {
   )
 }
 
+/** Chuẩn hoá biển số để so sánh (bỏ khoảng trắng/chấm/gạch, không phân biệt hoa thường). */
+function normBienSo(s: string): string {
+  return s.toUpperCase().replace(/[.\s-]/g, '')
+}
+
+/** Nhập vé cầu đường / phí gửi xe hàng loạt từ file xuất tài khoản giao thông (VETC/ePass) — gộp theo tháng. */
+function VetcImportDialog({ batch, items, onClose, onImported }: {
+  batch: MiaPaymentBatch
+  items: MiaTollItem[]
+  onClose: () => void
+  onImported: (items: MiaTollItem[]) => void
+}) {
+  const inputRef = useRef<HTMLInputElement>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [parsed, setParsed] = useState<VetcParseResult | null>(null)
+  const [aggregate, setAggregate] = useState<VetcMonthAggregate[]>([])
+  const [skipped, setSkipped] = useState(0)
+
+  const onPick = async (file: File | undefined) => {
+    if (!file) return
+    setBusy(true); setError(null); setParsed(null)
+    try {
+      const buf = await file.arrayBuffer()
+      const result = parseVetcExport(buf)
+      const inRange = result.transactions.filter(t => t.ngay >= batch.tu_ngay && t.ngay <= batch.den_ngay)
+      setSkipped(result.transactions.length - inRange.length)
+      setParsed(result)
+      setAggregate(aggregateVetcByMonth(inRange))
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Không đọc được file.')
+    } finally {
+      setBusy(false)
+      if (inputRef.current) inputRef.current.value = ''
+    }
+  }
+
+  const bienSoMismatch = !!(batch.bien_so && parsed?.bienSoPhoBien && normBienSo(parsed.bienSoPhoBien) !== normBienSo(batch.bien_so))
+
+  const onConfirm = async () => {
+    if (!parsed) return
+    const willOverwrite = aggregate.some(a => {
+      const existing = items.find(i => i.thang_thuc_hien === a.thang)
+      if (!existing) return false
+      return parsed.kind === 'toll' ? Number(existing.ve_etc_tien || 0) > 0 : Number(existing.ve_giay_tien || 0) > 0
+    })
+    if (willOverwrite && !confirm('Một số tháng đã có dữ liệu ở cột tương ứng — nhập sẽ GHI ĐÈ giá trị cũ. Tiếp tục?')) return
+    setBusy(true); setError(null)
+    try {
+      let current = [...items]
+      for (const a of aggregate) {
+        const existing = current.find(i => i.thang_thuc_hien === a.thang)
+        if (existing) {
+          const patch: Partial<MiaTollItemInput> = parsed.kind === 'toll'
+            ? { ve_etc_sl: a.soLuong, ve_etc_tien: a.tongTien }
+            : { ve_giay_sl: a.soLuong, ve_giay_tien: a.tongTien }
+          const updated = await updateMiaTollItem(existing.id, patch)
+          current = current.map(i => i.id === existing.id ? updated : i)
+        } else {
+          const created = await createMiaTollItem({
+            batch_id: batch.id,
+            thang_thuc_hien: a.thang,
+            tuyen_duong: parsed.kind === 'toll' ? 'Cước đường bộ (nhập từ file VETC)' : 'Phí gửi xe (nhập từ file)',
+            ...(parsed.kind === 'toll' ? { ve_etc_sl: a.soLuong, ve_etc_tien: a.tongTien } : { ve_giay_sl: a.soLuong, ve_giay_tien: a.tongTien }),
+          })
+          current = [...current, created]
+        }
+      }
+      onImported(current)
+      onClose()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Không nhập được dữ liệu.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Dialog open onOpenChange={(o) => { if (!o) onClose() }}>
+      <DialogContent onClose={onClose} className="max-w-lg">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2"><Upload className="h-5 w-5 text-primary" /> Nhập từ file VETC / dịch vụ gửi xe</DialogTitle>
+          <DialogDescription>
+            Nhận file "Danh sách hoá đơn" (cước đường bộ) hoặc "Lịch sử sử dụng dịch vụ khác — Dịch vụ gửi xe" xuất từ tài khoản giao thông (VETC/ePass) — gộp theo tháng vào đúng cột Vé ETC / Vé giấy.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-3">
+          {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
+          <div>
+            <input ref={inputRef} type="file" accept=".xlsx,.xls" className="hidden" onChange={e => void onPick(e.target.files?.[0])} />
+            <Button variant="outline" size="sm" disabled={busy} onClick={() => inputRef.current?.click()}>
+              {busy ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Upload className="mr-1.5 h-4 w-4" />}
+              {busy ? 'Đang đọc…' : 'Chọn file Excel'}
+            </Button>
+          </div>
+          {parsed && (
+            <>
+              <Alert variant="default" className="bg-primary/5 border-primary/30">
+                <AlertTitle className="text-sm">Nhận diện: {parsed.kindLabel}</AlertTitle>
+                <AlertDescription className="text-xs space-y-0.5">
+                  <div>{parsed.soDongTrongFile} dòng trong file, biển số phổ biến: {parsed.bienSoPhoBien ?? '—'}.</div>
+                  {skipped > 0 && <div className="text-amber-600 dark:text-amber-400">Bỏ qua {skipped} dòng ngoài khoảng ngày của đợt ({fmtDate(batch.tu_ngay)} → {fmtDate(batch.den_ngay)}).</div>}
+                  {bienSoMismatch && <div className="text-destructive">⚠ Biển số trong file khác biển số của đợt ({batch.bien_so}) — kiểm tra lại trước khi nhập.</div>}
+                </AlertDescription>
+              </Alert>
+              <div className="rounded-md border overflow-hidden">
+                <Table>
+                  <TableHeader><TableRow><TableHead>Tháng</TableHead><TableHead>Số lượt</TableHead><TableHead>Tổng tiền</TableHead><TableHead>Đã có (sẽ ghi đè)</TableHead></TableRow></TableHeader>
+                  <TableBody>
+                    {aggregate.length === 0 ? <TableEmpty colSpan={4}>Không có dòng nào trong khoảng ngày của đợt.</TableEmpty> : aggregate.map(a => {
+                      const existing = items.find(i => i.thang_thuc_hien === a.thang)
+                      const existingVal = existing ? (parsed.kind === 'toll' ? existing.ve_etc_tien : existing.ve_giay_tien) : null
+                      return (
+                        <TableRow key={a.thang}>
+                          <TableCell>Tháng {a.thang}</TableCell>
+                          <TableCell>{a.soLuong}</TableCell>
+                          <TableCell>{fmtVND(a.tongTien)}</TableCell>
+                          <TableCell className="text-xs text-muted-foreground">{existingVal ? fmtVND(existingVal) : '—'}</TableCell>
+                        </TableRow>
+                      )
+                    })}
+                  </TableBody>
+                </Table>
+              </div>
+            </>
+          )}
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose} disabled={busy}>Huỷ</Button>
+          {parsed && aggregate.length > 0 && (
+            <Button onClick={onConfirm} disabled={busy}>{busy ? 'Đang nhập…' : `Nhập vào bảng kê (${aggregate.length} tháng)`}</Button>
+          )}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
 function TollTab({ batch, batchId, editable, items, files, onItemsChange, onFilesChange }: {
   batch: MiaPaymentBatch
   batchId: string
@@ -733,6 +1005,7 @@ function TollTab({ batch, batchId, editable, items, files, onItemsChange, onFile
   const [error, setError] = useState<string | null>(null)
   const [uploading, setUploading] = useState(false)
   const [showPrint, setShowPrint] = useState(false)
+  const [showVetcImport, setShowVetcImport] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
   const total = useMemo(() => items.reduce((s, i) => s + Number(i.tong_tien || 0), 0), [items])
 
@@ -791,6 +1064,11 @@ function TollTab({ batch, batchId, editable, items, files, onItemsChange, onFile
             </Button>
           </div>
         )}
+        {editable && (
+          <Button size="sm" variant="outline" onClick={() => setShowVetcImport(true)}>
+            <Upload className="mr-1.5 h-4 w-4" /> Nhập từ file VETC / gửi xe
+          </Button>
+        )}
         <Button size="sm" variant="outline" onClick={() => setShowPrint(true)}>
           <Printer className="mr-1.5 h-4 w-4" /> In bảng kê
         </Button>
@@ -820,9 +1098,16 @@ function TollTab({ batch, batchId, editable, items, files, onItemsChange, onFile
         <div className="text-sm">Tổng tiền vé cầu đường: <span className="font-bold text-primary">{fmtVND(total)}</span></div>
       </div>
       {showPrint && (
-        <PrintPreviewDialog title="Bảng kê phí cầu đường" fileName={`BangKeCauDuong_MiaDot${batch.mia_dot}_${batch.employee_name ?? ''}`} onClose={() => setShowPrint(false)}>
+        <PrintPreviewDialog title="Bảng kê phí cầu đường" fileName={`BangKeCauDuong_MiaDot${batch.mia_dot}_${batch.employee_name ?? ''}`} onClose={() => setShowPrint(false)}
+          onExportExcel={() => exportMiaExcel('BẢNG KÊ PHÍ CẦU ĐƯỜNG', `BangKeCauDuong_MiaDot${batch.mia_dot}_${batch.employee_name ?? ''}`, tollToExcel(batch, items))}
+          onExportWord={() => exportHtmlToWord(tollToWordHtml(batch, items), 'Bảng kê phí cầu đường', `BangKeCauDuong_MiaDot${batch.mia_dot}_${batch.employee_name ?? ''}`)}>
           <TollPrintContent batch={batch} items={items} />
         </PrintPreviewDialog>
+      )}
+      {showVetcImport && (
+        <VetcImportDialog batch={batch} items={items}
+          onClose={() => setShowVetcImport(false)}
+          onImported={(updated) => { onItemsChange(updated); setShowVetcImport(false) }} />
       )}
     </div>
   )
@@ -986,7 +1271,9 @@ function OvernightTab({ batch, batchId, editable, items, files, onItemsChange, o
         <div className="text-sm">Tổng tiền lưu đêm: <span className="font-bold text-primary">{fmtVND(total)}</span></div>
       </div>
       {showPrint && (
-        <PrintPreviewDialog title="Bảng kê thanh toán lưu đêm" fileName={`BangKeLuuDem_MiaDot${batch.mia_dot}_${batch.employee_name ?? ''}`} onClose={() => setShowPrint(false)}>
+        <PrintPreviewDialog title="Bảng kê thanh toán lưu đêm" fileName={`BangKeLuuDem_MiaDot${batch.mia_dot}_${batch.employee_name ?? ''}`} onClose={() => setShowPrint(false)}
+          onExportExcel={() => exportMiaExcel(`BẢNG KÊ THANH TOÁN LƯU ĐÊM MIA ĐỢT ${batch.mia_dot}`, `BangKeLuuDem_MiaDot${batch.mia_dot}_${batch.employee_name ?? ''}`, overnightToExcel(batch, items))}
+          onExportWord={() => exportHtmlToWord(overnightToWordHtml(batch, items), 'Bảng kê thanh toán lưu đêm', `BangKeLuuDem_MiaDot${batch.mia_dot}_${batch.employee_name ?? ''}`)}>
           <OvernightPrintContent batch={batch} items={items} />
         </PrintPreviewDialog>
       )}
