@@ -36,9 +36,8 @@ import {
 import { useAuth } from '@/contexts/AuthContext'
 import { fmtVND } from '@/lib/utils'
 import { ORG } from '@/lib/org'
-import { exportElementToPdf } from '@/lib/pdf'
 import { soTienBangChu } from '@/lib/vnWords'
-import { exportHtmlToWord, exportMiaExcelStyled, printMiaElement, type MiaExcelSpec } from '@/lib/miaExport'
+import { exportHtmlToWord, exportMiaElementToPdf, exportMiaExcelStyled, printMiaElement, type MiaExcelSpec } from '@/lib/miaExport'
 import { extractInvoiceData, type ExtractedInvoiceData } from '@/lib/invoiceExtract'
 import { aggregateVetcByMonth, parseVetcExport, type VetcMonthAggregate, type VetcParseResult } from '@/lib/vetcImport'
 import {
@@ -104,7 +103,8 @@ function PrintPreviewDialog({ title, fileName, orientation = 'landscape', onClos
     if (!ref.current) return
     setBusy(true); setError(null)
     try {
-      await exportElementToPdf({ element: ref.current, fileName, title, format: 'a4', orientation })
+      // Chụp qua bản sao không giới hạn khổ/cuộn của Dialog — xem giải thích trong miaExport.ts.
+      await exportMiaElementToPdf({ source: ref.current, fileName, title, orientation })
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Không xuất được PDF.')
     } finally {

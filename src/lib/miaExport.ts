@@ -40,29 +40,93 @@ function downloadBlob(blob: Blob, filename: string) {
 }
 
 // =============================================================
-// In cô lập — đúng khổ A4, chỉ in vùng bảng kê
+// Bản sao KHÔNG bị giới hạn khổ/cuộn của Dialog — nền tảng chung cho cả
+// in và xuất PDF (xem giải thích lỗi ở đầu file, mục sửa lỗi v0.29.5).
+// =============================================================
+
+/**
+ * Bảng kê hiển thị trong Dialog nằm trong 1 lớp cha có `max-h-[90vh]
+ * overflow-y-auto` (xem `src/components/ui/dialog.tsx`) + bản thân nó có
+ * `overflow-x-auto` (bảng nhiều cột). html2canvas/window.print() chỉ chụp
+ * đúng phần đang HIỂN THỊ trong khung cuộn đó — với bảng dài/rộng thì bị
+ * cắt mất, ra file "xấu"/lệch khổ hoặc in chỉ được đúng phần đang cuộn
+ * tới. Khắc phục: nhân bản (deep clone) nội dung, gắn THẲNG vào `<body>`
+ * (thoát khỏi mọi `overflow`/`max-height` của Dialog), bỏ mọi giới hạn
+ * kích thước trên bản sao, dùng bản sao đó để chụp/in, xong gỡ đi.
+ */
+function createUnconstrainedClone(source: HTMLElement, widthPx: number): HTMLElement {
+  const clone = source.cloneNode(true) as HTMLElement
+  clone.removeAttribute('id')
+  clone.style.position = 'fixed'
+  clone.style.left = '0'
+  clone.style.top = '0'
+  clone.style.zIndex = '-1' // không che màn hình khi đang ở chế độ xem thường
+  clone.style.width = `${widthPx}px`
+  clone.style.maxWidth = 'none'
+  clone.style.maxHeight = 'none'
+  clone.style.overflow = 'visible'
+  clone.style.margin = '0'
+  document.body.appendChild(clone)
+  return clone
+}
+
+// =============================================================
+// In cô lập — đúng khổ A4, in ĐỦ toàn bộ nội dung (không chỉ phần đang cuộn)
 // =============================================================
 
 /** In 1 element DOM riêng biệt, ép khổ A4 (ngang/dọc tuỳ chọn), ẩn hết phần còn lại của trang. */
-export function printMiaElement(element: HTMLElement, orientation: 'portrait' | 'landscape' = 'landscape'): void {
+export function printMiaElement(source: HTMLElement, orientation: 'portrait' | 'landscape' = 'landscape'): void {
   const printId = 'mia-print-target'
-  element.id = printId
+  // Khổ A4 ngang ~277mm vùng in (trừ lề) ≈ 1050px ở 96dpi; dọc hẹp hơn — nới rộng qua clone để chữ không bị vỡ dòng lạ.
+  const clone = createUnconstrainedClone(source, orientation === 'landscape' ? 1500 : 1000)
+  clone.id = printId
+
   const style = document.createElement('style')
   style.id = 'mia-print-style'
   style.textContent = `
     @page { size: A4 ${orientation}; margin: 10mm; }
     @media print {
-      body * { visibility: hidden !important; }
-      #${printId}, #${printId} * { visibility: visible !important; }
-      #${printId} { position: absolute; left: 0; top: 0; width: 100%; }
+      body > *:not(#${printId}) { display: none !important; }
+      #${printId} {
+        display: block !important; position: static !important; z-index: auto !important;
+        width: 100% !important; max-width: none !important; max-height: none !important; overflow: visible !important;
+      }
     }
   `
   document.head.appendChild(style)
-  const cleanup = () => { style.remove(); window.removeEventListener('afterprint', cleanup) }
+
+  const cleanup = () => {
+    style.remove()
+    clone.remove()
+    window.removeEventListener('afterprint', cleanup)
+  }
   window.addEventListener('afterprint', cleanup)
   window.print()
-  // Phòng khi trình duyệt không bắn 'afterprint' (một số WebView) — tự dọn sau 5s.
-  setTimeout(cleanup, 5000)
+  // Phòng khi trình duyệt không bắn 'afterprint' (một số WebView) — tự dọn sau 8s.
+  setTimeout(cleanup, 8000)
+}
+
+/**
+ * Xuất PDF từ 1 element trong Dialog — LUÔN chụp qua bản sao không giới
+ * hạn (xem `createUnconstrainedClone`) để không bị cắt xén như trực tiếp
+ * chụp phần tử đang hiển thị trong khung cuộn.
+ */
+export async function exportMiaElementToPdf(opts: {
+  source: HTMLElement
+  fileName: string
+  title: string
+  orientation: 'portrait' | 'landscape'
+}): Promise<void> {
+  const { exportElementToPdf } = await import('@/lib/pdf')
+  const clone = createUnconstrainedClone(opts.source, opts.orientation === 'landscape' ? 1500 : 1000)
+  try {
+    await exportElementToPdf({
+      element: clone, fileName: opts.fileName, title: opts.title,
+      format: 'a4', orientation: opts.orientation,
+    })
+  } finally {
+    clone.remove()
+  }
 }
 
 // =============================================================
