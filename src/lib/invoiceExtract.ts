@@ -166,7 +166,7 @@ async function extractFromXml(file: File): Promise<ExtractedInvoiceData> {
 let pdfjsReady: Promise<typeof import('pdfjs-dist')> | null = null
 
 /** Nạp pdfjs-dist + trỏ worker theo kiểu bundler của Vite (chỉ nạp 1 lần, dùng chung cho cả phiên). */
-function loadPdfjs() {
+export function loadPdfjs() {
   if (!pdfjsReady) {
     pdfjsReady = import('pdfjs-dist').then((pdfjs) => {
       pdfjs.GlobalWorkerOptions.workerSrc = new URL(

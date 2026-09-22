@@ -130,6 +130,226 @@ export async function exportMiaElementToPdf(opts: {
 }
 
 // =============================================================
+// Gộp hoá đơn đính kèm làm phụ lục — CHỈ dùng cho bảng kê Xăng dầu (v0.30).
+//
+// Quyết định phạm vi 2026-09-22: khi "Tải PDF"/"In" bảng kê Xăng dầu, các
+// hoá đơn PDF đã đính kèm (`mia_invoice_files`, itemTable='fuel') được render
+// từng trang qua pdfjs-dist thành ảnh rồi nối tiếp vào SAU bảng chính trong
+// CÙNG 1 file; file XML không có hình thể hiện thì liệt kê tên ở 1 trang phụ
+// lục dạng ảnh text (dựng qua DOM + html2canvas như phần còn lại của file
+// này — tránh vẽ text trực tiếp bằng jsPDF vì font mặc định không có dấu
+// tiếng Việt). Cầu đường/Lưu đêm KHÔNG áp dụng, giữ nguyên hành vi cũ.
+// =============================================================
+
+export interface InvoiceAppendixFile {
+  file_name: string
+  storage_path: string
+  file_type: string | null
+}
+
+function isPdfInvoiceFile(f: InvoiceAppendixFile): boolean {
+  return f.file_name.toLowerCase().endsWith('.pdf') || (f.file_type ?? '').toLowerCase().includes('pdf')
+}
+
+/** Render mỗi trang của 1 file PDF (đã tải về dạng Blob) thành 1 ảnh JPEG. */
+async function renderPdfBlobToImages(blob: Blob, maxPages = 5): Promise<{ dataUrl: string; widthPx: number; heightPx: number }[]> {
+  const { loadPdfjs } = await import('@/lib/invoiceExtract')
+  const pdfjs = await loadPdfjs()
+  const buf = await blob.arrayBuffer()
+  const doc = await pdfjs.getDocument({ data: buf }).promise
+  const n = Math.min(doc.numPages, maxPages)
+  const images: { dataUrl: string; widthPx: number; heightPx: number }[] = []
+  for (let p = 1; p <= n; p++) {
+    const page = await doc.getPage(p)
+    const viewport = page.getViewport({ scale: 2 })
+    const canvas = document.createElement('canvas')
+    canvas.width = viewport.width
+    canvas.height = viewport.height
+    const ctx = canvas.getContext('2d')
+    if (!ctx) continue
+    await page.render({ canvasContext: ctx, viewport }).promise
+    images.push({ dataUrl: canvas.toDataURL('image/jpeg', 0.9), widthPx: viewport.width, heightPx: viewport.height })
+  }
+  return images
+}
+
+/** Dựng 1 trang ảnh (qua html2canvas, KHÔNG dùng innerHTML — tên file do NV đặt, tránh chèn HTML lạ) liệt kê tên các chứng từ không có hình thể hiện (XML...). */
+async function buildTextListCanvas(heading: string, items: string[]): Promise<HTMLCanvasElement> {
+  const html2canvas = (await import('html2canvas')).default
+  const div = document.createElement('div')
+  div.style.position = 'fixed'
+  div.style.left = '0'
+  div.style.top = '0'
+  div.style.zIndex = '-1'
+  div.style.width = '800px'
+  div.style.background = '#ffffff'
+  div.style.color = '#000000'
+  div.style.fontFamily = 'Arial, Helvetica, sans-serif'
+  div.style.padding = '24px'
+
+  const h3 = document.createElement('h3')
+  h3.style.margin = '0 0 12px'
+  h3.style.fontSize = '16px'
+  h3.textContent = heading
+  div.appendChild(h3)
+
+  const ol = document.createElement('ol')
+  ol.style.fontSize = '13px'
+  ol.style.lineHeight = '1.8'
+  ol.style.paddingLeft = '20px'
+  for (const item of items) {
+    const li = document.createElement('li')
+    li.textContent = item
+    ol.appendChild(li)
+  }
+  div.appendChild(ol)
+
+  document.body.appendChild(div)
+  try {
+    return await html2canvas(div, { scale: 2, backgroundColor: '#ffffff', logging: false })
+  } finally {
+    div.remove()
+  }
+}
+
+/**
+ * Xuất PDF bảng kê Xăng dầu + gộp phụ lục hoá đơn đính kèm (chỉ dùng cho
+ * Fuel — xem giải thích phạm vi ở đầu mục). `fetchBlob` do trang gọi truyền
+ * vào (đọc file qua signed URL của Supabase Storage).
+ */
+export async function exportFuelPdfWithInvoices(opts: {
+  source: HTMLElement
+  fileName: string
+  title: string
+  orientation: 'portrait' | 'landscape'
+  invoiceFiles: InvoiceAppendixFile[]
+  fetchBlob: (storagePath: string) => Promise<Blob>
+}): Promise<void> {
+  const { buildElementPdf } = await import('@/lib/pdf')
+  const clone = createUnconstrainedClone(opts.source, opts.orientation === 'landscape' ? 1500 : 1000)
+  try {
+    const pdf = await buildElementPdf({
+      element: clone, fileName: opts.fileName, title: opts.title,
+      format: 'a4', orientation: opts.orientation,
+    })
+
+    const pageWidth = pdf.internal.pageSize.getWidth()
+    const pageHeight = pdf.internal.pageSize.getHeight()
+    const margin = 10
+    const maxW = pageWidth - margin * 2
+    const maxH = pageHeight - margin * 2
+
+    const noImageNames: string[] = []
+    for (const f of opts.invoiceFiles) {
+      if (!isPdfInvoiceFile(f)) { noImageNames.push(f.file_name); continue }
+      try {
+        const blob = await opts.fetchBlob(f.storage_path)
+        const images = await renderPdfBlobToImages(blob)
+        for (const img of images) {
+          pdf.addPage()
+          const ratio = Math.min(maxW / img.widthPx, maxH / img.heightPx)
+          const w = img.widthPx * ratio
+          const h = img.heightPx * ratio
+          pdf.addImage(img.dataUrl, 'JPEG', margin + (maxW - w) / 2, margin + (maxH - h) / 2, w, h)
+        }
+      } catch {
+        noImageNames.push(`${f.file_name} (không đọc được nội dung để chèn ảnh)`)
+      }
+    }
+
+    if (noImageNames.length > 0) {
+      const canvas = await buildTextListCanvas('Phụ lục — Chứng từ không có hình thể hiện (XML/khác)', noImageNames)
+      pdf.addPage()
+      const ratio = maxW / canvas.width
+      pdf.addImage(canvas.toDataURL('image/png'), 'PNG', margin, margin, maxW, Math.min(canvas.height * ratio, maxH))
+    }
+
+    pdf.save(`${safeFileName(opts.fileName)}.pdf`)
+  } finally {
+    clone.remove()
+  }
+}
+
+/**
+ * In bảng kê Xăng dầu + gộp phụ lục hoá đơn đính kèm — dựng thêm các trang
+ * ảnh (PDF đính kèm render qua pdfjs-dist) và 1 trang liệt kê tên (XML/khác)
+ * ngay trong bản sao dùng để in (xem {@link createUnconstrainedClone}), mỗi
+ * trang phụ lục ép ngắt trang bằng CSS `break-before: page` để in đúng khổ
+ * A4 nối tiếp bảng chính trong 1 lần in.
+ */
+export async function printFuelWithInvoices(
+  source: HTMLElement,
+  orientation: 'portrait' | 'landscape',
+  invoiceFiles: InvoiceAppendixFile[],
+  fetchBlob: (storagePath: string) => Promise<Blob>,
+): Promise<void> {
+  const printId = 'mia-print-target'
+  const clone = createUnconstrainedClone(source, orientation === 'landscape' ? 1500 : 1000)
+  clone.id = printId
+
+  const noImageNames: string[] = []
+  for (const f of invoiceFiles) {
+    if (!isPdfInvoiceFile(f)) { noImageNames.push(f.file_name); continue }
+    try {
+      const blob = await fetchBlob(f.storage_path)
+      const images = await renderPdfBlobToImages(blob)
+      for (const img of images) {
+        const wrap = document.createElement('div')
+        wrap.style.breakBefore = 'page'
+        wrap.style.pageBreakBefore = 'always'
+        wrap.style.padding = '10mm'
+        const imgEl = document.createElement('img')
+        imgEl.src = img.dataUrl
+        imgEl.style.width = '100%'
+        imgEl.style.height = 'auto'
+        imgEl.style.display = 'block'
+        wrap.appendChild(imgEl)
+        clone.appendChild(wrap)
+      }
+    } catch {
+      noImageNames.push(`${f.file_name} (không đọc được nội dung để chèn ảnh)`)
+    }
+  }
+  if (noImageNames.length > 0) {
+    const canvas = await buildTextListCanvas('Phụ lục — Chứng từ không có hình thể hiện (XML/khác)', noImageNames)
+    const wrap = document.createElement('div')
+    wrap.style.breakBefore = 'page'
+    wrap.style.pageBreakBefore = 'always'
+    wrap.style.padding = '10mm'
+    const imgEl = document.createElement('img')
+    imgEl.src = canvas.toDataURL('image/png')
+    imgEl.style.width = '100%'
+    imgEl.style.height = 'auto'
+    imgEl.style.display = 'block'
+    wrap.appendChild(imgEl)
+    clone.appendChild(wrap)
+  }
+
+  const style = document.createElement('style')
+  style.id = 'mia-print-style'
+  style.textContent = `
+    @page { size: A4 ${orientation}; margin: 10mm; }
+    @media print {
+      body > *:not(#${printId}) { display: none !important; }
+      #${printId} {
+        display: block !important; position: static !important; z-index: auto !important;
+        width: 100% !important; max-width: none !important; max-height: none !important; overflow: visible !important;
+      }
+    }
+  `
+  document.head.appendChild(style)
+
+  const cleanup = () => {
+    style.remove()
+    clone.remove()
+    window.removeEventListener('afterprint', cleanup)
+  }
+  window.addEventListener('afterprint', cleanup)
+  window.print()
+  setTimeout(cleanup, 8000)
+}
+
+// =============================================================
 // Xuất Word (.doc — HTML tương thích Word, khổ giấy CỐ ĐỊNH qua mso @page)
 // =============================================================
 

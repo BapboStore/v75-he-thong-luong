@@ -165,10 +165,15 @@ export interface ExportElementPdfOptions {
   subject?: string
 }
 
-/** Cùng kỹ thuật html2canvas + jsPDF như {@link exportPayslipToPdf}, tổng quát cho khổ/hướng bất kỳ. */
-export async function exportElementToPdf({
+/**
+ * Cùng kỹ thuật html2canvas + jsPDF như {@link exportPayslipToPdf}, tổng quát
+ * cho khổ/hướng bất kỳ. Trả về đối tượng `jsPDF` CHƯA lưu — cho phép bên gọi
+ * nối thêm trang phụ lục (vd hoá đơn đính kèm ở bảng kê Xăng dầu) trước khi
+ * `.save()`. {@link exportElementToPdf} là bản tiện dụng gọi hàm này rồi lưu luôn.
+ */
+export async function buildElementPdf({
   element, fileName, format = 'a4', orientation = 'landscape', title, subject,
-}: ExportElementPdfOptions): Promise<void> {
+}: ExportElementPdfOptions): Promise<jsPDF> {
   const canvas = await html2canvas(element, {
     scale: 2,
     useCORS: true,
@@ -217,5 +222,11 @@ export async function exportElementToPdf({
     }
   }
 
-  pdf.save(`${safeFileName(fileName)}.pdf`)
+  return pdf
+}
+
+/** Cùng kỹ thuật html2canvas + jsPDF như {@link exportPayslipToPdf}, tổng quát cho khổ/hướng bất kỳ. */
+export async function exportElementToPdf(opts: ExportElementPdfOptions): Promise<void> {
+  const pdf = await buildElementPdf(opts)
+  pdf.save(`${safeFileName(opts.fileName)}.pdf`)
 }
