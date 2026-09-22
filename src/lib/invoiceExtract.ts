@@ -91,9 +91,11 @@ function findTagText(root: Element, candidates: readonly string[]): string | nul
 }
 
 /**
- * Số tiền VND kiểu Việt Nam: dấu chấm/phẩy đều chỉ là phân cách NHÓM NGHÌN,
- * không có phần thập phân (VND không có số lẻ) — vd "2.000.200" = 2 triệu
- * không trăm nghìn hai trăm đồng. Bỏ hết dấu chấm/phẩy rồi parse nguyên.
+ * Số tiền VND kiểu Việt Nam (dùng cho text bóc tách từ PDF): dấu chấm/phẩy
+ * đều chỉ là phân cách NHÓM NGHÌN, không có phần thập phân (VND không có số
+ * lẻ) — vd "2.000.200" = 2 triệu không trăm nghìn hai trăm đồng. Bỏ hết dấu
+ * chấm/phẩy rồi parse nguyên. KHÔNG dùng hàm này cho số đọc từ thẻ XML —
+ * xem {@link parseXmlMoney}.
  */
 function parseVnMoney(raw: string | null): number | null {
   if (!raw) return null
@@ -101,6 +103,23 @@ function parseVnMoney(raw: string | null): number | null {
   if (!/\d/.test(digits)) return null
   const n = Number(digits)
   return Number.isFinite(n) ? n : null
+}
+
+/**
+ * Số tiền đọc từ thẻ SỐ trong XML hoá đơn điện tử (kiểu `decimal` chuẩn
+ * XML Schema, vd thẻ `TgTTTBSo`) — dấu CHẤM ở đây LÀ phần thập phân (theo
+ * chuẩn XML), KHÔNG PHẢI phân cách nghìn như cách hiển thị tiếng Việt trên
+ * PDF. Từng dùng nhầm {@link parseVnMoney} ở đây khiến "1500000.00" (1,5
+ * triệu) bị đọc thành 150000000 (x100, thừa 2 số 0) — phần mềm phát hành
+ * hoá đơn nào xuất kèm ".00" là bị lỗi ngay. Parse bằng `Number()` trực
+ * tiếp rồi làm tròn (VND không có số lẻ).
+ */
+function parseXmlMoney(raw: string | null): number | null {
+  if (!raw) return null
+  const cleaned = raw.trim().replace(/[^\d.-]/g, '')
+  if (!/\d/.test(cleaned)) return null
+  const n = Number(cleaned)
+  return Number.isFinite(n) ? Math.round(n) : null
 }
 
 /**
@@ -141,7 +160,7 @@ async function extractFromXml(file: File): Promise<ExtractedInvoiceData> {
     return { source: 'xml', confidence: 'low', ...EMPTY, raw_snippet: 'Không đọc được cấu trúc XML.' }
   }
   const root = doc.documentElement
-  const tong_cong = parseVnMoney(findTagText(root, XML_TAGS.tong_cong))
+  const tong_cong = parseXmlMoney(findTagText(root, XML_TAGS.tong_cong))
   const so_hoa_don = findTagText(root, XML_TAGS.so_hoa_don)
   return {
     source: 'xml',
@@ -153,7 +172,7 @@ async function extractFromXml(file: File): Promise<ExtractedInvoiceData> {
     don_vi_ban: findTagText(root, XML_TAGS.don_vi_ban),
     mst_ban: findTagText(root, XML_TAGS.mst_ban),
     so_luong: null, // XML tổng hợp có thể có nhiều dòng hàng — số lượng lít lấy ở nhánh PDF/nhập tay
-    thue_gtgt: parseVnMoney(findTagText(root, XML_TAGS.thue_gtgt)),
+    thue_gtgt: parseXmlMoney(findTagText(root, XML_TAGS.thue_gtgt)),
     tong_cong,
     raw_snippet: null,
   }

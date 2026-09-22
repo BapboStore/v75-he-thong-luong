@@ -18,6 +18,7 @@
  *   trang (kể cả Sidebar/Header) trừ vùng bảng kê, gọi window.print(), rồi
  *   gỡ thẻ style — không đụng tới luồng in phiếu lương (Module 5) đang có.
  */
+import type { jsPDF } from 'jspdf'
 
 function safeFileName(s: string): string {
   return s
@@ -135,20 +136,40 @@ export async function exportMiaElementToPdf(opts: {
 // Quyết định phạm vi 2026-09-22: khi "Tải PDF"/"In" bảng kê Xăng dầu, các
 // hoá đơn PDF đã đính kèm (`mia_invoice_files`, itemTable='fuel') được render
 // từng trang qua pdfjs-dist thành ảnh rồi nối tiếp vào SAU bảng chính trong
-// CÙNG 1 file; file XML không có hình thể hiện thì liệt kê tên ở 1 trang phụ
-// lục dạng ảnh text (dựng qua DOM + html2canvas như phần còn lại của file
-// này — tránh vẽ text trực tiếp bằng jsPDF vì font mặc định không có dấu
-// tiếng Việt). Cầu đường/Lưu đêm KHÔNG áp dụng, giữ nguyên hành vi cũ.
+// CÙNG 1 file. File XML không có bản thể hiện dạng ảnh (hoá đơn điện tử
+// KHÔNG có "hình" giống PDF — chỉ là dữ liệu có cấu trúc) — thay vì chỉ liệt
+// kê tên file (v0.30.0, NV không xem được nội dung khi in), từ v0.30.1 in
+// luôn 1 trang phụ lục dạng BẢNG tổng hợp dữ liệu đã bóc tách sẵn lúc đính
+// kèm (`mia_invoice_files.extracted` — số hoá đơn/ngày/đơn vị bán/MST/thuế/
+// tổng tiền), dựng qua DOM + html2canvas như phần còn lại của file này —
+// tránh vẽ text trực tiếp bằng jsPDF vì font mặc định không có dấu tiếng
+// Việt. Cầu đường/Lưu đêm KHÔNG áp dụng, giữ nguyên hành vi cũ.
 // =============================================================
 
 export interface InvoiceAppendixFile {
   file_name: string
   storage_path: string
   file_type: string | null
+  /** Dữ liệu đã bóc tách lúc đính kèm (xem `ExtractedInvoiceData` trong invoiceExtract.ts) — dùng để in bảng tổng hợp cho file XML (không có ảnh gốc). */
+  extracted?: Record<string, unknown> | null
 }
 
 function isPdfInvoiceFile(f: InvoiceAppendixFile): boolean {
   return f.file_name.toLowerCase().endsWith('.pdf') || (f.file_type ?? '').toLowerCase().includes('pdf')
+}
+
+function extractedStr(extracted: Record<string, unknown> | null | undefined, key: string): string | null {
+  const v = extracted?.[key]
+  return typeof v === 'string' && v.trim() ? v : null
+}
+
+function extractedMoney(extracted: Record<string, unknown> | null | undefined, key: string): number | null {
+  const v = extracted?.[key]
+  return typeof v === 'number' && Number.isFinite(v) ? v : null
+}
+
+function fmtVndLocal(n: number | null): string {
+  return n == null ? '—' : `${n.toLocaleString('vi-VN')} đ`
 }
 
 /** Render mỗi trang của 1 file PDF (đã tải về dạng Blob) thành 1 ảnh JPEG. */
@@ -173,42 +194,142 @@ async function renderPdfBlobToImages(blob: Blob, maxPages = 5): Promise<{ dataUr
   return images
 }
 
-/** Dựng 1 trang ảnh (qua html2canvas, KHÔNG dùng innerHTML — tên file do NV đặt, tránh chèn HTML lạ) liệt kê tên các chứng từ không có hình thể hiện (XML...). */
-async function buildTextListCanvas(heading: string, items: string[]): Promise<HTMLCanvasElement> {
-  const html2canvas = (await import('html2canvas')).default
+/**
+ * Dựng (KHÔNG dùng `innerHTML` — tên file do NV tự đặt lúc tải lên máy,
+ * tránh chèn HTML/script lạ) 1 BẢNG tổng hợp dữ liệu đã bóc tách sẵn cho các
+ * chứng từ không có bản thể hiện dạng ảnh (thường là XML — hoặc PDF render
+ * lỗi, xem `note`). Đây là cách "in" được nội dung hoá đơn XML dù không có
+ * hình gốc như PDF. Trả về `<div>` THẬT (chưa gắn vào đâu) — dùng trực tiếp
+ * cho luồng in (browser tự ngắt trang đúng theo nội dung bảng, tránh lặp lại
+ * lỗi cắt xén v0.29.5 nếu rasterize thành 1 ảnh phẳng không ngắt trang được);
+ * luồng xuất PDF thì {@link buildXmlSummaryCanvas} chụp lại `<div>` này qua
+ * html2canvas rồi mới nhúng vào jsPDF (jsPDF không vẽ được tiếng Việt bằng
+ * font mặc định).
+ */
+function buildXmlSummaryElement(
+  heading: string,
+  files: { file_name: string; extracted?: Record<string, unknown> | null; note?: string }[],
+): HTMLElement {
   const div = document.createElement('div')
-  div.style.position = 'fixed'
-  div.style.left = '0'
-  div.style.top = '0'
-  div.style.zIndex = '-1'
-  div.style.width = '800px'
   div.style.background = '#ffffff'
   div.style.color = '#000000'
   div.style.fontFamily = 'Arial, Helvetica, sans-serif'
   div.style.padding = '24px'
 
   const h3 = document.createElement('h3')
-  h3.style.margin = '0 0 12px'
+  h3.style.margin = '0 0 6px'
   h3.style.fontSize = '16px'
   h3.textContent = heading
   div.appendChild(h3)
 
-  const ol = document.createElement('ol')
-  ol.style.fontSize = '13px'
-  ol.style.lineHeight = '1.8'
-  ol.style.paddingLeft = '20px'
-  for (const item of items) {
-    const li = document.createElement('li')
-    li.textContent = item
-    ol.appendChild(li)
-  }
-  div.appendChild(ol)
+  const note = document.createElement('p')
+  note.style.margin = '0 0 12px'
+  note.style.fontSize = '11px'
+  note.style.color = '#555555'
+  note.textContent = 'Hoá đơn điện tử (XML) không có bản thể hiện dạng hình ảnh như PDF — dữ liệu dưới đây do hệ thống tự đọc từ file gốc lúc đính kèm, đối chiếu file gốc trong hệ thống khi cần kiểm tra lại.'
+  div.appendChild(note)
 
+  const table = document.createElement('table')
+  table.style.width = '100%'
+  table.style.borderCollapse = 'collapse'
+  table.style.fontSize = '11px'
+
+  const thead = document.createElement('thead')
+  const headRow = document.createElement('tr')
+  for (const label of ['STT', 'Tên file', 'Số hoá đơn', 'Ngày', 'Đơn vị bán', 'MST bán', 'Thuế GTGT', 'Tổng cộng', 'Ghi chú']) {
+    const th = document.createElement('th')
+    th.textContent = label
+    th.style.border = '1px solid #333333'
+    th.style.padding = '4px 6px'
+    th.style.background = '#e5e7eb'
+    th.style.textAlign = 'left'
+    headRow.appendChild(th)
+  }
+  thead.appendChild(headRow)
+  table.appendChild(thead)
+
+  const tbody = document.createElement('tbody')
+  files.forEach((f, i) => {
+    const tr = document.createElement('tr')
+    tr.style.breakInside = 'avoid'
+    const values = [
+      String(i + 1),
+      f.file_name,
+      extractedStr(f.extracted, 'so_hoa_don') ?? '—',
+      extractedStr(f.extracted, 'ngay') ?? '—',
+      extractedStr(f.extracted, 'don_vi_ban') ?? '—',
+      extractedStr(f.extracted, 'mst_ban') ?? '—',
+      fmtVndLocal(extractedMoney(f.extracted, 'thue_gtgt')),
+      fmtVndLocal(extractedMoney(f.extracted, 'tong_cong')),
+      f.note ?? '',
+    ]
+    for (const text of values) {
+      const td = document.createElement('td')
+      td.textContent = text
+      td.style.border = '1px solid #333333'
+      td.style.padding = '4px 6px'
+      td.style.wordBreak = 'break-word'
+      tr.appendChild(td)
+    }
+    tbody.appendChild(tr)
+  })
+  table.appendChild(tbody)
+  div.appendChild(table)
+  return div
+}
+
+/** Bản chụp ảnh của {@link buildXmlSummaryElement} — dùng cho xuất PDF (xem giải thích ở đó). */
+async function buildXmlSummaryCanvas(
+  heading: string,
+  files: { file_name: string; extracted?: Record<string, unknown> | null; note?: string }[],
+): Promise<HTMLCanvasElement> {
+  const html2canvas = (await import('html2canvas')).default
+  const div = buildXmlSummaryElement(heading, files)
+  div.style.position = 'fixed'
+  div.style.left = '0'
+  div.style.top = '0'
+  div.style.zIndex = '-1'
+  div.style.width = '1100px'
   document.body.appendChild(div)
   try {
     return await html2canvas(div, { scale: 2, backgroundColor: '#ffffff', logging: false })
   } finally {
     div.remove()
+  }
+}
+
+/**
+ * Vẽ 1 canvas (ảnh) vào jsPDF, tự cắt thành nhiều trang nếu ảnh cao hơn 1
+ * trang A4 (vd bảng phụ lục XML có nhiều dòng) — cùng kỹ thuật cắt trang
+ * trong `pdf.ts`, tránh lặp lại lỗi cắt xén v0.29.5 (chỉ vẽ vừa 1 trang rồi
+ * bỏ phần còn lại) cho chính trang phụ lục mới thêm ở đây.
+ */
+function addCanvasAcrossPages(pdf: jsPDF, canvas: HTMLCanvasElement, pageWidth: number, pageHeight: number, margin: number): void {
+  const maxW = pageWidth - margin * 2
+  const maxH = pageHeight - margin * 2
+  const ratio = maxW / canvas.width
+  const fullHeightMm = canvas.height * ratio
+  if (fullHeightMm <= maxH) {
+    pdf.addImage(canvas.toDataURL('image/png'), 'PNG', margin, margin, maxW, fullHeightMm)
+    return
+  }
+  const pxPerMm = canvas.width / maxW
+  const sliceHeightPx = Math.floor(maxH * pxPerMm)
+  let yPx = 0
+  let pageIdx = 0
+  while (yPx < canvas.height) {
+    if (pageIdx > 0) pdf.addPage()
+    const thisH = Math.min(sliceHeightPx, canvas.height - yPx)
+    const sliceCanvas = document.createElement('canvas')
+    sliceCanvas.width = canvas.width
+    sliceCanvas.height = thisH
+    const ctx = sliceCanvas.getContext('2d')
+    if (ctx) {
+      ctx.drawImage(canvas, 0, yPx, canvas.width, thisH, 0, 0, canvas.width, thisH)
+      pdf.addImage(sliceCanvas.toDataURL('image/png'), 'PNG', margin, margin, maxW, thisH * ratio)
+    }
+    yPx += thisH
+    pageIdx++
   }
 }
 
@@ -239,9 +360,9 @@ export async function exportFuelPdfWithInvoices(opts: {
     const maxW = pageWidth - margin * 2
     const maxH = pageHeight - margin * 2
 
-    const noImageNames: string[] = []
+    const noImageFiles: { file_name: string; extracted?: Record<string, unknown> | null; note?: string }[] = []
     for (const f of opts.invoiceFiles) {
-      if (!isPdfInvoiceFile(f)) { noImageNames.push(f.file_name); continue }
+      if (!isPdfInvoiceFile(f)) { noImageFiles.push({ file_name: f.file_name, extracted: f.extracted }); continue }
       try {
         const blob = await opts.fetchBlob(f.storage_path)
         const images = await renderPdfBlobToImages(blob)
@@ -253,15 +374,14 @@ export async function exportFuelPdfWithInvoices(opts: {
           pdf.addImage(img.dataUrl, 'JPEG', margin + (maxW - w) / 2, margin + (maxH - h) / 2, w, h)
         }
       } catch {
-        noImageNames.push(`${f.file_name} (không đọc được nội dung để chèn ảnh)`)
+        noImageFiles.push({ file_name: f.file_name, extracted: f.extracted, note: 'Không đọc được nội dung để chèn ảnh' })
       }
     }
 
-    if (noImageNames.length > 0) {
-      const canvas = await buildTextListCanvas('Phụ lục — Chứng từ không có hình thể hiện (XML/khác)', noImageNames)
+    if (noImageFiles.length > 0) {
+      const canvas = await buildXmlSummaryCanvas('Phụ lục — Chứng từ không có bản thể hiện dạng ảnh (XML/khác)', noImageFiles)
       pdf.addPage()
-      const ratio = maxW / canvas.width
-      pdf.addImage(canvas.toDataURL('image/png'), 'PNG', margin, margin, maxW, Math.min(canvas.height * ratio, maxH))
+      addCanvasAcrossPages(pdf, canvas, pageWidth, pageHeight, margin)
     }
 
     pdf.save(`${safeFileName(opts.fileName)}.pdf`)
@@ -287,9 +407,9 @@ export async function printFuelWithInvoices(
   const clone = createUnconstrainedClone(source, orientation === 'landscape' ? 1500 : 1000)
   clone.id = printId
 
-  const noImageNames: string[] = []
+  const noImageFiles: { file_name: string; extracted?: Record<string, unknown> | null; note?: string }[] = []
   for (const f of invoiceFiles) {
-    if (!isPdfInvoiceFile(f)) { noImageNames.push(f.file_name); continue }
+    if (!isPdfInvoiceFile(f)) { noImageFiles.push({ file_name: f.file_name, extracted: f.extracted }); continue }
     try {
       const blob = await fetchBlob(f.storage_path)
       const images = await renderPdfBlobToImages(blob)
@@ -307,22 +427,16 @@ export async function printFuelWithInvoices(
         clone.appendChild(wrap)
       }
     } catch {
-      noImageNames.push(`${f.file_name} (không đọc được nội dung để chèn ảnh)`)
+      noImageFiles.push({ file_name: f.file_name, extracted: f.extracted, note: 'Không đọc được nội dung để chèn ảnh' })
     }
   }
-  if (noImageNames.length > 0) {
-    const canvas = await buildTextListCanvas('Phụ lục — Chứng từ không có hình thể hiện (XML/khác)', noImageNames)
-    const wrap = document.createElement('div')
-    wrap.style.breakBefore = 'page'
-    wrap.style.pageBreakBefore = 'always'
-    wrap.style.padding = '10mm'
-    const imgEl = document.createElement('img')
-    imgEl.src = canvas.toDataURL('image/png')
-    imgEl.style.width = '100%'
-    imgEl.style.height = 'auto'
-    imgEl.style.display = 'block'
-    wrap.appendChild(imgEl)
-    clone.appendChild(wrap)
+  if (noImageFiles.length > 0) {
+    // Dùng bảng DOM thật (không rasterize) để trình duyệt tự ngắt trang đúng
+    // theo nội dung — tránh cắt xén nếu nhiều dòng hơn 1 trang A4.
+    const el = buildXmlSummaryElement('Phụ lục — Chứng từ không có bản thể hiện dạng ảnh (XML/khác)', noImageFiles)
+    el.style.breakBefore = 'page'
+    el.style.pageBreakBefore = 'always'
+    clone.appendChild(el)
   }
 
   const style = document.createElement('style')
