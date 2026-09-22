@@ -28,6 +28,13 @@ import type {
   EmployeeFull,
   LeaveBalance,
   LeaveRequest,
+  MiaBatchTotals,
+  MiaFuelItem,
+  MiaInvoiceFile,
+  MiaInvoiceItemTable,
+  MiaOvernightItem,
+  MiaPaymentBatch,
+  MiaTollItem,
   NewsPost,
   NoteAck,
   PinnedNote,
@@ -1493,4 +1500,249 @@ export async function refreshDriverMatch(
   }
 
   return { matched, mismatched }
+}
+
+// =============================================================
+// Thanh toán Mia (v0.29, migration 026)
+// =============================================================
+
+export async function listMyMiaBatches(employee_id: string): Promise<MiaPaymentBatch[]> {
+  const { data, error } = await supabase
+    .from('mia_payment_batches')
+    .select('*')
+    .eq('employee_id', employee_id)
+    .order('created_at', { ascending: false })
+  if (error) throw error
+  return (data ?? []) as MiaPaymentBatch[]
+}
+
+/** Đợt chờ duyệt — RLS tự lọc: TP thấy đợt của đội mình, admin thấy tất cả. */
+export async function listPendingMiaBatches(): Promise<MiaPaymentBatch[]> {
+  const { data, error } = await supabase
+    .from('mia_payment_batches')
+    .select('*')
+    .eq('status', 'pending')
+    .order('submitted_at', { ascending: true })
+  if (error) throw error
+  return (data ?? []) as MiaPaymentBatch[]
+}
+
+/** Đợt đã duyệt, chờ Kế toán đánh dấu đã thanh toán. */
+export async function listApprovedMiaBatches(): Promise<MiaPaymentBatch[]> {
+  const { data, error } = await supabase
+    .from('mia_payment_batches')
+    .select('*')
+    .eq('status', 'approved')
+    .order('decided_at', { ascending: true })
+  if (error) throw error
+  return (data ?? []) as MiaPaymentBatch[]
+}
+
+export type MiaBatchInput = Pick<MiaPaymentBatch, 'mia_dot' | 'tu_ngay' | 'den_ngay'> &
+  Partial<Pick<MiaPaymentBatch,
+    'doi' | 'mac_xe' | 'bien_so' | 'gddd_so' | 'ly_do' |
+    'tam_ung_da_nhan' | 'hinh_thuc_tt' | 'so_tai_khoan' | 'ten_ngan_hang'>>
+
+/** Tạo đợt mới (nháp) — trigger server tự gán employee_id/tên/đội/phòng + STK mặc định theo hồ sơ NV. */
+export async function createMiaBatch(input: MiaBatchInput): Promise<MiaPaymentBatch> {
+  const { data, error } = await supabase.from('mia_payment_batches').insert(input).select().single()
+  if (error) throw error
+  return data as MiaPaymentBatch
+}
+
+/** Sửa đợt (chỉ khi còn draft/rejected — RLS canh trạng thái). */
+export async function updateMiaBatch(id: string, patch: Partial<MiaBatchInput>): Promise<MiaPaymentBatch> {
+  const { data, error } = await supabase.from('mia_payment_batches').update(patch).eq('id', id).select().single()
+  if (error) throw error
+  return data as MiaPaymentBatch
+}
+
+/** Nộp đợt (draft/rejected → pending) — RLS chỉ cho phép, trigger validate có ít nhất 1 dòng kê. */
+export async function submitMiaBatch(id: string): Promise<void> {
+  const { error } = await supabase.from('mia_payment_batches').update({ status: 'pending' }).eq('id', id)
+  if (error) throw error
+}
+
+export async function deleteMiaBatch(id: string): Promise<void> {
+  const { error } = await supabase.from('mia_payment_batches').delete().eq('id', id)
+  if (error) throw error
+}
+
+/** Duyệt / từ chối (RPC kiểm quyền server-side: TP đúng đội hoặc admin_luong). */
+export async function decideMiaBatch(id: string, approve: boolean, note?: string): Promise<void> {
+  const { error } = await supabase.rpc('mia_batch_decide', { p_id: id, p_approve: approve, p_note: note ?? null })
+  if (error) throw error
+}
+
+/** Đánh dấu đã thanh toán (RPC — chỉ Kế toán / admin_luong, đợt phải đã duyệt). */
+export async function markMiaBatchPaid(id: string, note?: string): Promise<void> {
+  const { error } = await supabase.rpc('mia_batch_mark_paid', { p_id: id, p_note: note ?? null })
+  if (error) throw error
+}
+
+/** Tổng hợp số tiền cho tab Giấy đề nghị thanh toán (server tính, không cho gõ tay). */
+export async function fetchMiaBatchTotals(id: string): Promise<MiaBatchTotals> {
+  const { data, error } = await supabase.rpc('mia_batch_totals', { p_id: id })
+  if (error) throw error
+  const row = (Array.isArray(data) ? data[0] : data) as Record<string, unknown> | undefined
+  if (!row) throw new Error('Không tính được tổng số tiền đợt thanh toán.')
+  return {
+    tien_nhien_lieu: Number(row.tien_nhien_lieu ?? 0),
+    tien_ve_cau: Number(row.tien_ve_cau ?? 0),
+    tien_luu_dem: Number(row.tien_luu_dem ?? 0),
+    tam_ung_da_nhan: Number(row.tam_ung_da_nhan ?? 0),
+    so_tien_duoc_linh: Number(row.so_tien_duoc_linh ?? 0),
+    so_hoa_don_kem: Number(row.so_hoa_don_kem ?? 0),
+  }
+}
+
+// ── Bảng kê xăng dầu ──
+
+export async function listMiaFuelItems(batch_id: string): Promise<MiaFuelItem[]> {
+  const { data, error } = await supabase.from('mia_fuel_items').select('*').eq('batch_id', batch_id).order('ngay', { ascending: true })
+  if (error) throw error
+  return (data ?? []) as MiaFuelItem[]
+}
+
+export type MiaFuelItemInput = Pick<MiaFuelItem, 'batch_id'> &
+  Partial<Pick<MiaFuelItem, 'so_hoa_don' | 'ngay' | 'don_vi_ban' | 'so_luong_lit' | 'thue_gtgt' | 'tong_cong' | 'ghi_chu'>>
+
+export async function createMiaFuelItem(input: MiaFuelItemInput): Promise<MiaFuelItem> {
+  const { data, error } = await supabase.from('mia_fuel_items').insert(input).select().single()
+  if (error) throw error
+  return data as MiaFuelItem
+}
+
+export async function updateMiaFuelItem(id: string, patch: Partial<MiaFuelItemInput>): Promise<MiaFuelItem> {
+  const { data, error } = await supabase.from('mia_fuel_items').update(patch).eq('id', id).select().single()
+  if (error) throw error
+  return data as MiaFuelItem
+}
+
+export async function deleteMiaFuelItem(id: string): Promise<void> {
+  const { error } = await supabase.from('mia_fuel_items').delete().eq('id', id)
+  if (error) throw error
+}
+
+// ── Bảng kê phí cầu đường ──
+
+export async function listMiaTollItems(batch_id: string): Promise<MiaTollItem[]> {
+  const { data, error } = await supabase.from('mia_toll_items').select('*').eq('batch_id', batch_id).order('created_at', { ascending: true })
+  if (error) throw error
+  return (data ?? []) as MiaTollItem[]
+}
+
+export type MiaTollItemInput = Pick<MiaTollItem, 'batch_id'> &
+  Partial<Pick<MiaTollItem, 'so_lenh' | 'thang_thuc_hien' | 'tuyen_duong' | 've_etc_sl' | 've_etc_tien' | 've_giay_sl' | 've_giay_tien' | 'ghi_chu'>>
+
+export async function createMiaTollItem(input: MiaTollItemInput): Promise<MiaTollItem> {
+  const { data, error } = await supabase.from('mia_toll_items').insert(input).select().single()
+  if (error) throw error
+  return data as MiaTollItem
+}
+
+export async function updateMiaTollItem(id: string, patch: Partial<MiaTollItemInput>): Promise<MiaTollItem> {
+  const { data, error } = await supabase.from('mia_toll_items').update(patch).eq('id', id).select().single()
+  if (error) throw error
+  return data as MiaTollItem
+}
+
+export async function deleteMiaTollItem(id: string): Promise<void> {
+  const { error } = await supabase.from('mia_toll_items').delete().eq('id', id)
+  if (error) throw error
+}
+
+// ── Bảng kê thanh toán lưu đêm ──
+
+export async function listMiaOvernightItems(batch_id: string): Promise<MiaOvernightItem[]> {
+  const { data, error } = await supabase.from('mia_overnight_items').select('*').eq('batch_id', batch_id).order('tu_ngay', { ascending: true })
+  if (error) throw error
+  return (data ?? []) as MiaOvernightItem[]
+}
+
+export type MiaOvernightItemInput = Pick<MiaOvernightItem, 'batch_id'> &
+  Partial<Pick<MiaOvernightItem, 'noi_cong_tac' | 'tu_ngay' | 'den_ngay' | 'so_dem' | 'phu_cap_dem' | 'ghi_chu'>>
+
+export async function createMiaOvernightItem(input: MiaOvernightItemInput): Promise<MiaOvernightItem> {
+  const { data, error } = await supabase.from('mia_overnight_items').insert(input).select().single()
+  if (error) throw error
+  return data as MiaOvernightItem
+}
+
+export async function updateMiaOvernightItem(id: string, patch: Partial<MiaOvernightItemInput>): Promise<MiaOvernightItem> {
+  const { data, error } = await supabase.from('mia_overnight_items').update(patch).eq('id', id).select().single()
+  if (error) throw error
+  return data as MiaOvernightItem
+}
+
+export async function deleteMiaOvernightItem(id: string): Promise<void> {
+  const { error } = await supabase.from('mia_overnight_items').delete().eq('id', id)
+  if (error) throw error
+}
+
+// ── Hoá đơn / chứng từ đính kèm ──
+
+const MIA_INVOICE_BUCKET = 'mia-invoices'
+export const MIA_INVOICE_MAX_BYTES = 15 * 1024 * 1024
+
+export interface MiaUploadedInvoice {
+  path: string
+  name: string
+  type: string
+  size: number
+}
+
+/** Tải file hoá đơn (PDF/XML) lên bucket riêng tư (đường dẫn <batch_id>/<uuid>-<tên gốc>). */
+export async function uploadMiaInvoiceFile(batch_id: string, file: File): Promise<MiaUploadedInvoice> {
+  if (file.size > MIA_INVOICE_MAX_BYTES) {
+    throw new Error(`File vượt quá 15MB (${(file.size / 1024 / 1024).toFixed(1)}MB).`)
+  }
+  const safeName = file.name.replace(/[^\p{L}\p{N}._-]+/gu, '_').slice(0, 120)
+  const path = `${batch_id}/${crypto.randomUUID()}-${safeName}`
+  const { error } = await supabase.storage
+    .from(MIA_INVOICE_BUCKET)
+    .upload(path, file, { contentType: file.type || 'application/octet-stream', upsert: false })
+  if (error) throw error
+  return { path, name: file.name, type: file.type || 'application/octet-stream', size: file.size }
+}
+
+/** Ghi nhận file đã upload vào 1 dòng kê (hoặc cả đợt nếu item_id/item_table = 'batch'). */
+export async function saveMiaInvoiceFile(
+  batch_id: string,
+  item_table: MiaInvoiceItemTable,
+  item_id: string | null,
+  att: MiaUploadedInvoice,
+  extracted?: Record<string, unknown> | null,
+): Promise<MiaInvoiceFile> {
+  const { data, error } = await supabase
+    .from('mia_invoice_files')
+    .insert({
+      batch_id, item_table, item_id,
+      storage_path: att.path, file_name: att.name, file_type: att.type, file_size: att.size,
+      extracted: extracted ?? null,
+    })
+    .select()
+    .single()
+  if (error) throw error
+  return data as MiaInvoiceFile
+}
+
+export async function listMiaInvoiceFiles(batch_id: string): Promise<MiaInvoiceFile[]> {
+  const { data, error } = await supabase.from('mia_invoice_files').select('*').eq('batch_id', batch_id).order('created_at', { ascending: true })
+  if (error) throw error
+  return (data ?? []) as MiaInvoiceFile[]
+}
+
+/** URL tải file hoá đơn (signed, 1 giờ) — storage RLS chỉ cho người có quyền xem đợt. */
+export async function getMiaInvoiceUrl(path: string): Promise<string> {
+  const { data, error } = await supabase.storage.from(MIA_INVOICE_BUCKET).createSignedUrl(path, 3600)
+  if (error) throw error
+  return data.signedUrl
+}
+
+/** Xoá file đính kèm (storage + bản ghi) — chỉ khi đợt còn editable (RLS canh). */
+export async function deleteMiaInvoiceFile(id: string, storage_path: string): Promise<void> {
+  const { error: delErr } = await supabase.from('mia_invoice_files').delete().eq('id', id)
+  if (delErr) throw delErr
+  await supabase.storage.from(MIA_INVOICE_BUCKET).remove([storage_path]).catch(() => { /* không chặn nếu storage đã dọn trước */ })
 }

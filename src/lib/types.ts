@@ -494,3 +494,124 @@ export interface PinnedNote {
   created_at: string
   updated_at: string
 }
+
+// =============================================================
+// Thanh toán Mia (v0.29, migration 026)
+// =============================================================
+
+export type MiaBatchStatus = 'draft' | 'pending' | 'approved' | 'rejected' | 'paid'
+export type MiaHinhThucTT = 'tien_mat' | 'ngan_hang' | 'khac'
+
+export const MIA_STATUS_LABEL: Record<MiaBatchStatus, string> = {
+  draft: 'Nháp',
+  pending: 'Chờ duyệt',
+  approved: 'Đã duyệt',
+  rejected: 'Từ chối',
+  paid: 'Đã thanh toán',
+}
+
+export const MIA_HINH_THUC_LABEL: Record<MiaHinhThucTT, string> = {
+  tien_mat: 'Tiền mặt',
+  ngan_hang: 'Ngân hàng',
+  khac: 'Khác',
+}
+
+export interface MiaPaymentBatch {
+  id: string
+  employee_id: string
+  department_id: string | null
+  employee_name: string | null
+  doi: string | null
+  mac_xe: string | null
+  bien_so: string | null
+  gddd_so: string | null
+  mia_dot: string
+  tu_ngay: string
+  den_ngay: string
+  ly_do: string | null
+  tam_ung_da_nhan: number
+  hinh_thuc_tt: MiaHinhThucTT
+  so_tai_khoan: string | null
+  ten_ngan_hang: string | null
+  status: MiaBatchStatus
+  submitted_at: string | null
+  decided_by: string | null
+  decided_by_name: string | null
+  decided_at: string | null
+  decide_note: string | null
+  paid_at: string | null
+  paid_note: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface MiaFuelItem {
+  id: string
+  batch_id: string
+  so_hoa_don: string | null
+  ngay: string | null
+  don_vi_ban: string | null
+  so_luong_lit: number | null
+  thue_gtgt: number | null
+  tong_cong: number
+  ghi_chu: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface MiaTollItem {
+  id: string
+  batch_id: string
+  so_lenh: string | null
+  thang_thuc_hien: string | null
+  tuyen_duong: string | null
+  ve_etc_sl: number | null
+  ve_etc_tien: number | null
+  ve_giay_sl: number | null
+  ve_giay_tien: number | null
+  /** Cột generated ở DB = ve_etc_tien + ve_giay_tien. */
+  tong_tien: number
+  ghi_chu: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface MiaOvernightItem {
+  id: string
+  batch_id: string
+  noi_cong_tac: string | null
+  tu_ngay: string | null
+  den_ngay: string | null
+  so_dem: number
+  phu_cap_dem: number
+  /** Cột generated ở DB = so_dem * phu_cap_dem. */
+  tong_tien: number
+  ghi_chu: string | null
+  created_at: string
+  updated_at: string
+}
+
+export type MiaInvoiceItemTable = 'batch' | 'fuel' | 'toll' | 'overnight'
+
+export interface MiaInvoiceFile {
+  id: string
+  batch_id: string
+  item_table: MiaInvoiceItemTable
+  item_id: string | null
+  storage_path: string
+  file_name: string
+  file_type: string | null
+  file_size: number | null
+  extracted: Record<string, unknown> | null
+  uploaded_by: string | null
+  created_at: string
+}
+
+export interface MiaBatchTotals {
+  tien_nhien_lieu: number
+  tien_ve_cau: number
+  tien_luu_dem: number
+  tam_ung_da_nhan: number
+  so_tien_duoc_linh: number
+  so_hoa_don_kem: number
+}
