@@ -38,7 +38,7 @@ import { fmtVND } from '@/lib/utils'
 import { ORG } from '@/lib/org'
 import { exportElementToPdf } from '@/lib/pdf'
 import { soTienBangChu } from '@/lib/vnWords'
-import { exportHtmlToWord, exportMiaExcel, printMiaElement, type MiaExcelSection } from '@/lib/miaExport'
+import { exportHtmlToWord, exportMiaExcelStyled, printMiaElement, type MiaExcelSpec } from '@/lib/miaExport'
 import { extractInvoiceData, type ExtractedInvoiceData } from '@/lib/invoiceExtract'
 import { aggregateVetcByMonth, parseVetcExport, type VetcMonthAggregate, type VetcParseResult } from '@/lib/vetcImport'
 import {
@@ -346,24 +346,41 @@ function OvernightPrintContent({ batch, items }: { batch: MiaPaymentBatch; items
 // ─── Dựng dữ liệu Excel/Word từ cùng số liệu bảng kê (dùng chung nút Tải PDF/Word/Excel) ──
 
 function wordSignBlock(name: string | null): string {
-  return `<p>&nbsp;</p><table style="border:none;width:100%"><tr><td style="border:none;width:60%"></td>
+  return `<p>&nbsp;</p><table style="border:none;width:100%"><colgroup><col style="width:60%"><col style="width:40%"></colgroup><tr>
+    <td style="border:none;width:60%"></td>
     <td style="border:none;text-align:center">${todayVn()}<br/><b>Lái xe</b><br/><i>(Ký, ghi rõ họ và tên)</i>
     <br/><br/><br/><br/>${name ?? ''}</td></tr></table>`
 }
 
-function fuelToExcel(batch: MiaPaymentBatch, items: MiaFuelItem[]): MiaExcelSection {
+function wordDriverInfo(batch: MiaPaymentBatch): string {
+  return `<p>Họ tên lái xe (người mua): <b>${batch.employee_name ?? ''}</b> — Giấy đi đường số: ${batch.gddd_so ?? ''}<br/>
+    Đội: ${batch.doi ?? ''} — Mia đợt: ${batch.mia_dot}<br/>Mác xe: ${batch.mac_xe ?? ''} — Biển số: ${batch.bien_so ?? ''}</p>`
+}
+
+function fuelToExcel(batch: MiaPaymentBatch, items: MiaFuelItem[]): MiaExcelSpec {
   const total = items.reduce((s, i) => s + Number(i.tong_cong || 0), 0)
   return {
-    metaRows: [
-      ['Hoá đơn Xăng, Dầu phục vụ MIA — Mẫu số C24-HD'],
-      [`Từ ngày ${fmtDate(batch.tu_ngay)} đến ngày ${fmtDate(batch.den_ngay)}`],
-      ['Họ tên lái xe (người mua)', batch.employee_name ?? '', 'Giấy đi đường số', batch.gddd_so ?? ''],
-      ['Đội', batch.doi ?? '', 'Mia đợt', batch.mia_dot],
-      ['Mác xe', batch.mac_xe ?? '', 'Biển số', batch.bien_so ?? ''],
+    doi: `${ORG.name}\nĐội ${batch.doi || 'Mia'}`,
+    maSo: 'Mẫu số C24-HD',
+    banHanh: 'Ban hành theo TT 107/2017/TT-BTC ngày 10/10/2017',
+    title: 'BẢNG KÊ MUA HÀNG',
+    subtitle: `Hoá đơn Xăng, Dầu phục vụ MIA — Từ ngày ${fmtDate(batch.tu_ngay)} đến ngày ${fmtDate(batch.den_ngay)}`,
+    metaLines: [
+      ['Họ tên lái xe (người mua)', batch.employee_name ?? ''], ['Giấy đi đường số', batch.gddd_so ?? ''],
+      ['Đội', batch.doi ?? ''], ['Mia đợt', batch.mia_dot],
+      ['Mác xe', batch.mac_xe ?? ''], ['Biển số', batch.bien_so ?? ''],
     ],
-    header: ['STT', 'Ngày', 'Số hoá đơn', 'Đơn vị bán', 'Số lượng (lít)', 'Thuế GTGT', 'Tổng cộng'],
-    rows: items.map((it, i) => [i + 1, fmtDate(it.ngay), it.so_hoa_don ?? '', it.don_vi_ban ?? '', it.so_luong_lit ?? '', it.thue_gtgt ?? 0, it.tong_cong]),
-    totalRow: ['', '', '', '', '', 'Tổng cộng', total],
+    columns: [
+      { header: 'STT', key: 'stt', width: 6, align: 'center' },
+      { header: 'Ngày', key: 'ngay', width: 12, align: 'center' },
+      { header: 'Số hoá đơn', key: 'so', width: 14 },
+      { header: 'Đơn vị bán', key: 'dvb', width: 34 },
+      { header: 'Số lượng (lít)', key: 'sl', width: 13, numFmt: '#,##0.00' },
+      { header: 'Thuế GTGT', key: 'thue', width: 14, numFmt: '#,##0' },
+      { header: 'Tổng cộng', key: 'tong', width: 16, numFmt: '#,##0' },
+    ],
+    rows: items.map((it, i) => ({ stt: i + 1, ngay: fmtDate(it.ngay), so: it.so_hoa_don ?? '', dvb: it.don_vi_ban ?? '', sl: it.so_luong_lit ?? '', thue: it.thue_gtgt ?? 0, tong: it.tong_cong })),
+    totalLabelKey: 'stt', totalValueKey: 'tong', totalValue: total,
     soTienBangChu: soTienBangChu(total),
     ghiChu: `Kèm theo: ${items.length} hoá đơn.`,
     nguoiKy: batch.employee_name ?? '',
@@ -380,26 +397,41 @@ function fuelToWordHtml(batch: MiaPaymentBatch, items: MiaFuelItem[]): string {
   return `<p><b>${ORG.name}</b><br/>Đội ${batch.doi || 'Mia'}</p>
     <h2 style="text-align:center">BẢNG KÊ MUA HÀNG</h2>
     <p style="text-align:center">Hoá đơn Xăng, Dầu phục vụ MIA<br/>Từ ngày ${fmtDate(batch.tu_ngay)} đến ngày ${fmtDate(batch.den_ngay)}</p>
-    <p>Họ tên lái xe (người mua): <b>${batch.employee_name ?? ''}</b> — Giấy đi đường số: ${batch.gddd_so ?? ''}<br/>
-    Đội: ${batch.doi ?? ''} — Mia đợt: ${batch.mia_dot}<br/>Mác xe: ${batch.mac_xe ?? ''} — Biển số: ${batch.bien_so ?? ''}</p>
-    <table><thead><tr><th>STT</th><th>Ngày</th><th>Số hoá đơn</th><th>Đơn vị bán</th><th>Số lượng (lít)</th><th>Thuế GTGT</th><th>Tổng cộng</th></tr></thead>
+    ${wordDriverInfo(batch)}
+    <table><colgroup><col style="width:6%"><col style="width:10%"><col style="width:12%"><col style="width:30%"><col style="width:12%"><col style="width:14%"><col style="width:16%"></colgroup>
+    <thead><tr><th>STT</th><th>Ngày</th><th>Số hoá đơn</th><th>Đơn vị bán</th><th>Số lượng (lít)</th><th>Thuế GTGT</th><th>Tổng cộng</th></tr></thead>
     <tbody>${rows}<tr><td colspan="6" style="text-align:center"><b>Tổng cộng</b></td><td style="text-align:right"><b>${fmtVND(total)}</b></td></tr></tbody></table>
     <p>Tổng số tiền (viết bằng chữ): <i>${soTienBangChu(total)}</i><br/>Kèm theo: ${items.length} hoá đơn.</p>
     ${wordSignBlock(batch.employee_name)}`
 }
 
-function tollToExcel(batch: MiaPaymentBatch, items: MiaTollItem[]): MiaExcelSection {
+function tollToExcel(batch: MiaPaymentBatch, items: MiaTollItem[]): MiaExcelSpec {
   const total = items.reduce((s, i) => s + Number(i.tong_tien || 0), 0)
   return {
-    metaRows: [
-      [`(từ ${fmtDate(batch.tu_ngay)} đến ${fmtDate(batch.den_ngay)})`],
-      ['Họ tên lái xe (người mua)', batch.employee_name ?? '', 'Giấy đi đường số', batch.gddd_so ?? ''],
-      ['Đội', batch.doi ?? '', 'Mia đợt', batch.mia_dot],
-      ['Mác xe', batch.mac_xe ?? '', 'Biển số', batch.bien_so ?? ''],
+    doi: `${ORG.name}\nĐội ${batch.doi || 'Mia'}`,
+    title: 'BẢNG KÊ PHÍ CẦU ĐƯỜNG',
+    subtitle: `(từ ${fmtDate(batch.tu_ngay)} đến ${fmtDate(batch.den_ngay)})`,
+    metaLines: [
+      ['Họ tên lái xe (người mua)', batch.employee_name ?? ''], ['Giấy đi đường số', batch.gddd_so ?? ''],
+      ['Đội', batch.doi ?? ''], ['Mia đợt', batch.mia_dot],
+      ['Mác xe', batch.mac_xe ?? ''], ['Biển số', batch.bien_so ?? ''],
     ],
-    header: ['STT', 'Tháng', 'Số lệnh', 'Tuyến đường', 'SL vé ETC', 'Tiền vé ETC', 'SL vé giấy', 'Tiền vé giấy', 'Tổng tiền'],
-    rows: items.map((it, i) => [i + 1, it.thang_thuc_hien ?? '', it.so_lenh ?? '', it.tuyen_duong ?? '', it.ve_etc_sl ?? 0, it.ve_etc_tien ?? 0, it.ve_giay_sl ?? 0, it.ve_giay_tien ?? 0, it.tong_tien]),
-    totalRow: ['', '', '', '', '', '', '', 'Tổng cộng', total],
+    columns: [
+      { header: 'STT', key: 'stt', width: 5, align: 'center' },
+      { header: 'Tháng', key: 'thang', width: 8, align: 'center' },
+      { header: 'Số lệnh', key: 'solenh', width: 12 },
+      { header: 'Tuyến đường', key: 'tuyen', width: 26 },
+      { header: 'SL vé ETC', key: 'etcSl', width: 10, numFmt: '#,##0' },
+      { header: 'Tiền vé ETC', key: 'etcTien', width: 14, numFmt: '#,##0' },
+      { header: 'SL vé giấy', key: 'giaySl', width: 10, numFmt: '#,##0' },
+      { header: 'Tiền vé giấy', key: 'giayTien', width: 14, numFmt: '#,##0' },
+      { header: 'Tổng tiền', key: 'tong', width: 16, numFmt: '#,##0' },
+    ],
+    rows: items.map((it, i) => ({
+      stt: i + 1, thang: it.thang_thuc_hien ? `Tháng ${it.thang_thuc_hien}` : '', solenh: it.so_lenh ?? '', tuyen: it.tuyen_duong ?? '',
+      etcSl: it.ve_etc_sl ?? 0, etcTien: it.ve_etc_tien ?? 0, giaySl: it.ve_giay_sl ?? 0, giayTien: it.ve_giay_tien ?? 0, tong: it.tong_tien,
+    })),
+    totalLabelKey: 'stt', totalValueKey: 'tong', totalValue: total,
     soTienBangChu: soTienBangChu(total),
     ghiChu: `Kèm theo: ${items.length} vé (hoá đơn).`,
     nguoiKy: batch.employee_name ?? '',
@@ -416,25 +448,37 @@ function tollToWordHtml(batch: MiaPaymentBatch, items: MiaTollItem[]): string {
   return `<p><b>${ORG.name}</b><br/>Đội ${batch.doi || 'Mia'}</p>
     <h2 style="text-align:center">BẢNG KÊ PHÍ CẦU ĐƯỜNG</h2>
     <p style="text-align:center">(từ ${fmtDate(batch.tu_ngay)} đến ${fmtDate(batch.den_ngay)})</p>
-    <p>Họ tên lái xe (người mua): <b>${batch.employee_name ?? ''}</b> — Giấy đi đường số: ${batch.gddd_so ?? ''}<br/>
-    Đội: ${batch.doi ?? ''} — Mia đợt: ${batch.mia_dot}<br/>Mác xe: ${batch.mac_xe ?? ''} — Biển số: ${batch.bien_so ?? ''}</p>
-    <table><thead><tr><th>STT</th><th>Tháng</th><th>Số lệnh</th><th>Tuyến đường</th><th>SL ETC</th><th>Tiền ETC</th><th>SL giấy</th><th>Tiền giấy</th><th>Tổng tiền</th></tr></thead>
+    ${wordDriverInfo(batch)}
+    <table><colgroup><col style="width:5%"><col style="width:7%"><col style="width:10%"><col style="width:20%"><col style="width:8%"><col style="width:12%"><col style="width:8%"><col style="width:12%"><col style="width:18%"></colgroup>
+    <thead><tr><th>STT</th><th>Tháng</th><th>Số lệnh</th><th>Tuyến đường</th><th>SL ETC</th><th>Tiền ETC</th><th>SL giấy</th><th>Tiền giấy</th><th>Tổng tiền</th></tr></thead>
     <tbody>${rows}<tr><td colspan="8" style="text-align:center"><b>Tổng cộng</b></td><td style="text-align:right"><b>${fmtVND(total)}</b></td></tr></tbody></table>
     <p>Tổng số tiền (viết bằng chữ): <i>${soTienBangChu(total)}</i><br/>Kèm theo: ${items.length} vé (hoá đơn).</p>
     ${wordSignBlock(batch.employee_name)}`
 }
 
-function overnightToExcel(batch: MiaPaymentBatch, items: MiaOvernightItem[]): MiaExcelSection {
+function overnightToExcel(batch: MiaPaymentBatch, items: MiaOvernightItem[]): MiaExcelSpec {
   const total = items.reduce((s, i) => s + Number(i.tong_tien || 0), 0)
   return {
-    metaRows: [
-      [`Mia đợt ${batch.mia_dot} — (từ ${fmtDate(batch.tu_ngay)} đến ${fmtDate(batch.den_ngay)})`],
-      ['Họ tên lái xe', batch.employee_name ?? '', 'Giấy đi đường số', batch.gddd_so ?? ''],
-      ['Loại xe', batch.mac_xe ?? '', 'Biển số', batch.bien_so ?? ''],
+    doi: `${ORG.name}\nĐội ${batch.doi || 'Mia'}`,
+    maSo: 'Mẫu số C17-HD',
+    banHanh: 'Ban hành kèm theo TT 107/2017/TT-BTC ngày 10/10/2017',
+    title: `BẢNG KÊ THANH TOÁN LƯU ĐÊM MIA ĐỢT ${batch.mia_dot}`,
+    subtitle: `(từ ${fmtDate(batch.tu_ngay)} đến ${fmtDate(batch.den_ngay)})`,
+    metaLines: [
+      ['Họ tên lái xe', batch.employee_name ?? ''], ['Giấy đi đường số', batch.gddd_so ?? ''],
+      ['Loại xe', batch.mac_xe ?? ''], ['Biển số', batch.bien_so ?? ''],
     ],
-    header: ['STT', 'Nơi công tác', 'Từ ngày', 'Đến ngày', 'Số đêm', 'Phụ cấp/đêm', 'Tổng tiền'],
-    rows: items.map((it, i) => [i + 1, it.noi_cong_tac ?? '', fmtDate(it.tu_ngay), fmtDate(it.den_ngay), it.so_dem, it.phu_cap_dem, it.tong_tien]),
-    totalRow: ['', '', '', '', '', 'Tổng cộng', total],
+    columns: [
+      { header: 'TT', key: 'stt', width: 5, align: 'center' },
+      { header: 'Nơi công tác', key: 'noi', width: 26 },
+      { header: 'Từ ngày', key: 'tu', width: 12, align: 'center' },
+      { header: 'Đến ngày', key: 'den', width: 12, align: 'center' },
+      { header: 'Số đêm', key: 'dem', width: 9, numFmt: '#,##0.0' },
+      { header: 'Phụ cấp/đêm', key: 'phucap', width: 14, numFmt: '#,##0' },
+      { header: 'Tổng tiền', key: 'tong', width: 16, numFmt: '#,##0' },
+    ],
+    rows: items.map((it, i) => ({ stt: i + 1, noi: it.noi_cong_tac ?? '', tu: fmtDate(it.tu_ngay), den: fmtDate(it.den_ngay), dem: it.so_dem, phucap: it.phu_cap_dem, tong: it.tong_tien })),
+    totalLabelKey: 'stt', totalValueKey: 'tong', totalValue: total,
     soTienBangChu: soTienBangChu(total),
     nguoiKy: batch.employee_name ?? '',
   }
@@ -451,7 +495,8 @@ function overnightToWordHtml(batch: MiaPaymentBatch, items: MiaOvernightItem[]):
   return `<p><b>${ORG.name}</b><br/>Đội ${batch.doi || 'Mia'}</p>
     <h2 style="text-align:center">BẢNG KÊ THANH TOÁN LƯU ĐÊM MIA ĐỢT ${batch.mia_dot}</h2>
     <p style="text-align:center">(từ ${fmtDate(batch.tu_ngay)} đến ${fmtDate(batch.den_ngay)})</p>
-    <table><thead><tr><th>TT</th><th>Họ và tên lái xe</th><th>GĐĐ số</th><th>Loại xe</th><th>Biển số</th><th>Nơi công tác</th>
+    <table><colgroup><col style="width:4%"><col style="width:12%"><col style="width:8%"><col style="width:8%"><col style="width:8%"><col style="width:16%"><col style="width:8%"><col style="width:8%"><col style="width:6%"><col style="width:10%"><col style="width:12%"></colgroup>
+    <thead><tr><th>TT</th><th>Họ và tên lái xe</th><th>GĐĐ số</th><th>Loại xe</th><th>Biển số</th><th>Nơi công tác</th>
     <th>Từ ngày</th><th>Đến ngày</th><th>Số đêm</th><th>Phụ cấp/đêm</th><th>Tổng tiền</th></tr></thead>
     <tbody>${rows}<tr><td colspan="10" style="text-align:center"><b>Tổng cộng</b></td><td style="text-align:right"><b>${fmtVND(total)}</b></td></tr></tbody></table>
     <p>Tổng số tiền (viết bằng chữ): <i>${soTienBangChu(total)}</i></p>
@@ -774,7 +819,7 @@ function FuelTab({ batch, batchId, editable, items, files, onItemsChange, onFile
       </div>
       {showPrint && (
         <PrintPreviewDialog title="Bảng kê xăng dầu" fileName={`BangKeXangDau_MiaDot${batch.mia_dot}_${batch.employee_name ?? ''}`} onClose={() => setShowPrint(false)}
-          onExportExcel={() => exportMiaExcel('BẢNG KÊ MUA HÀNG — Hoá đơn Xăng, Dầu phục vụ MIA (Mẫu C24-HD)', `BangKeXangDau_MiaDot${batch.mia_dot}_${batch.employee_name ?? ''}`, fuelToExcel(batch, items))}
+          onExportExcel={() => void exportMiaExcelStyled(`BangKeXangDau_MiaDot${batch.mia_dot}_${batch.employee_name ?? ''}`, fuelToExcel(batch, items)).catch(e => alert(e instanceof Error ? e.message : 'Không xuất được Excel.'))}
           onExportWord={() => exportHtmlToWord(fuelToWordHtml(batch, items), 'Bảng kê xăng dầu', `BangKeXangDau_MiaDot${batch.mia_dot}_${batch.employee_name ?? ''}`)}>
           <FuelPrintContent batch={batch} items={items} />
         </PrintPreviewDialog>
@@ -1099,7 +1144,7 @@ function TollTab({ batch, batchId, editable, items, files, onItemsChange, onFile
       </div>
       {showPrint && (
         <PrintPreviewDialog title="Bảng kê phí cầu đường" fileName={`BangKeCauDuong_MiaDot${batch.mia_dot}_${batch.employee_name ?? ''}`} onClose={() => setShowPrint(false)}
-          onExportExcel={() => exportMiaExcel('BẢNG KÊ PHÍ CẦU ĐƯỜNG', `BangKeCauDuong_MiaDot${batch.mia_dot}_${batch.employee_name ?? ''}`, tollToExcel(batch, items))}
+          onExportExcel={() => void exportMiaExcelStyled(`BangKeCauDuong_MiaDot${batch.mia_dot}_${batch.employee_name ?? ''}`, tollToExcel(batch, items)).catch(e => alert(e instanceof Error ? e.message : 'Không xuất được Excel.'))}
           onExportWord={() => exportHtmlToWord(tollToWordHtml(batch, items), 'Bảng kê phí cầu đường', `BangKeCauDuong_MiaDot${batch.mia_dot}_${batch.employee_name ?? ''}`)}>
           <TollPrintContent batch={batch} items={items} />
         </PrintPreviewDialog>
@@ -1272,7 +1317,7 @@ function OvernightTab({ batch, batchId, editable, items, files, onItemsChange, o
       </div>
       {showPrint && (
         <PrintPreviewDialog title="Bảng kê thanh toán lưu đêm" fileName={`BangKeLuuDem_MiaDot${batch.mia_dot}_${batch.employee_name ?? ''}`} onClose={() => setShowPrint(false)}
-          onExportExcel={() => exportMiaExcel(`BẢNG KÊ THANH TOÁN LƯU ĐÊM MIA ĐỢT ${batch.mia_dot}`, `BangKeLuuDem_MiaDot${batch.mia_dot}_${batch.employee_name ?? ''}`, overnightToExcel(batch, items))}
+          onExportExcel={() => void exportMiaExcelStyled(`BangKeLuuDem_MiaDot${batch.mia_dot}_${batch.employee_name ?? ''}`, overnightToExcel(batch, items)).catch(e => alert(e instanceof Error ? e.message : 'Không xuất được Excel.'))}
           onExportWord={() => exportHtmlToWord(overnightToWordHtml(batch, items), 'Bảng kê thanh toán lưu đêm', `BangKeLuuDem_MiaDot${batch.mia_dot}_${batch.employee_name ?? ''}`)}>
           <OvernightPrintContent batch={batch} items={items} />
         </PrintPreviewDialog>
