@@ -149,3 +149,73 @@ export async function exportPayslipToPdf({
   const fileName = `PhieuLuong_${safeFileName(cccd)}_${monthYear}_${nowStamp()}.pdf`
   pdf.save(fileName)
 }
+
+// =============================================================
+// EXPORT TỔNG QUÁT: 1 element DOM → PDF (dùng cho các bảng kê Thanh toán Mia)
+// =============================================================
+
+export interface ExportElementPdfOptions {
+  /** DOM element cần chụp (bảng kê đã render sẵn — xem MiaPaymentPage.tsx). */
+  element: HTMLElement
+  /** Tên file (không có phần mở rộng .pdf). */
+  fileName: string
+  format?: 'a4' | 'a5'
+  orientation?: 'portrait' | 'landscape'
+  title?: string
+  subject?: string
+}
+
+/** Cùng kỹ thuật html2canvas + jsPDF như {@link exportPayslipToPdf}, tổng quát cho khổ/hướng bất kỳ. */
+export async function exportElementToPdf({
+  element, fileName, format = 'a4', orientation = 'landscape', title, subject,
+}: ExportElementPdfOptions): Promise<void> {
+  const canvas = await html2canvas(element, {
+    scale: 2,
+    useCORS: true,
+    backgroundColor: '#ffffff',
+    logging: false,
+  })
+
+  const pdf = new jsPDF({ unit: 'mm', format, orientation })
+  pdf.setProperties({
+    title: title ?? fileName,
+    subject: subject ?? '',
+    author: 'Trung tam Van tai Doi ngoai V75',
+    creator: 'V75 - He thong luong',
+  })
+
+  const pageWidth = pdf.internal.pageSize.getWidth()
+  const pageHeight = pdf.internal.pageSize.getHeight()
+  const margin = 10
+  const contentWidth = pageWidth - margin * 2
+  const contentHeight = pageHeight - margin * 2
+
+  const ratio = contentWidth / canvas.width
+  const imgWidthMm = contentWidth
+  const fullImgHeightMm = canvas.height * ratio
+
+  if (fullImgHeightMm <= contentHeight) {
+    pdf.addImage(canvas.toDataURL('image/png'), 'PNG', margin, margin, imgWidthMm, fullImgHeightMm)
+  } else {
+    const pixelPerMm = canvas.width / contentWidth
+    const slicePxHeight = Math.floor(contentHeight * pixelPerMm)
+    let yPx = 0
+    let pageIdx = 0
+    while (yPx < canvas.height) {
+      if (pageIdx > 0) pdf.addPage()
+      const sliceCanvas = document.createElement('canvas')
+      const thisSliceHeight = Math.min(slicePxHeight, canvas.height - yPx)
+      sliceCanvas.width = canvas.width
+      sliceCanvas.height = thisSliceHeight
+      const ctx = sliceCanvas.getContext('2d')
+      if (!ctx) throw new Error('Không tạo được 2D context để cắt PDF.')
+      ctx.drawImage(canvas, 0, yPx, canvas.width, thisSliceHeight, 0, 0, canvas.width, thisSliceHeight)
+      const sliceHeightMm = thisSliceHeight * ratio
+      pdf.addImage(sliceCanvas.toDataURL('image/png'), 'PNG', margin, margin, imgWidthMm, sliceHeightMm)
+      yPx += thisSliceHeight
+      pageIdx++
+    }
+  }
+
+  pdf.save(`${safeFileName(fileName)}.pdf`)
+}
