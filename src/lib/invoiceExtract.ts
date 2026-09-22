@@ -90,9 +90,36 @@ function findTagText(root: Element, candidates: readonly string[]): string | nul
   return null
 }
 
-function parseVnNumber(raw: string | null): number | null {
+/**
+ * Số tiền VND kiểu Việt Nam: dấu chấm/phẩy đều chỉ là phân cách NHÓM NGHÌN,
+ * không có phần thập phân (VND không có số lẻ) — vd "2.000.200" = 2 triệu
+ * không trăm nghìn hai trăm đồng. Bỏ hết dấu chấm/phẩy rồi parse nguyên.
+ */
+function parseVnMoney(raw: string | null): number | null {
   if (!raw) return null
-  const n = Number(raw.replace(/[^\d.-]/g, ''))
+  const digits = raw.replace(/[^\d-]/g, '')
+  if (!/\d/.test(digits)) return null
+  const n = Number(digits)
+  return Number.isFinite(n) ? n : null
+}
+
+/**
+ * Số lượng (lít...) kiểu Việt Nam CÓ phần thập phân: dấu PHẨY là phân cách
+ * thập phân, dấu CHẤM là phân cách nghìn — vd "66,1640" = 66.164;
+ * "1.234,5" = 1234.5. Ngược quy ước Anh-Mỹ.
+ */
+function parseVnQty(raw: string | null): number | null {
+  if (!raw) return null
+  let s = raw.trim().replace(/[^\d.,-]/g, '')
+  if (s === '') return null
+  if (s.includes(',')) {
+    s = s.replace(/\./g, '').replace(',', '.')
+  } else {
+    // Chỉ có chấm: nhiều chấm chắc chắn là phân cách nghìn (vd "1.234") — bỏ hết.
+    const dotCount = (s.match(/\./g) || []).length
+    if (dotCount > 1) s = s.replace(/\./g, '')
+  }
+  const n = Number(s)
   return Number.isFinite(n) ? n : null
 }
 
@@ -114,7 +141,7 @@ async function extractFromXml(file: File): Promise<ExtractedInvoiceData> {
     return { source: 'xml', confidence: 'low', ...EMPTY, raw_snippet: 'Không đọc được cấu trúc XML.' }
   }
   const root = doc.documentElement
-  const tong_cong = parseVnNumber(findTagText(root, XML_TAGS.tong_cong))
+  const tong_cong = parseVnMoney(findTagText(root, XML_TAGS.tong_cong))
   const so_hoa_don = findTagText(root, XML_TAGS.so_hoa_don)
   return {
     source: 'xml',
@@ -126,7 +153,7 @@ async function extractFromXml(file: File): Promise<ExtractedInvoiceData> {
     don_vi_ban: findTagText(root, XML_TAGS.don_vi_ban),
     mst_ban: findTagText(root, XML_TAGS.mst_ban),
     so_luong: null, // XML tổng hợp có thể có nhiều dòng hàng — số lượng lít lấy ở nhánh PDF/nhập tay
-    thue_gtgt: parseVnNumber(findTagText(root, XML_TAGS.thue_gtgt)),
+    thue_gtgt: parseVnMoney(findTagText(root, XML_TAGS.thue_gtgt)),
     tong_cong,
     raw_snippet: null,
   }
@@ -172,14 +199,41 @@ function matchLabel(text: string, labels: RegExp): string | null {
   return m?.[1]?.trim() || null
 }
 
-/** Số tiền cuối cùng xuất hiện gần nhãn — hoá đơn hay in "1.234.567 đ" hoặc "1,234,567". */
+/**
+ * Số tiền gần nhãn — hoá đơn hay in "1.234.567 đ". Cắt cửa sổ tìm kiếm tại
+ * nhãn KẾ TIẾP (nếu có) để không lấy nhầm số của trường sau — vd nhiều hoá
+ * đơn ghi "Tiền thuế GTGT: X" (không chịu thuế) ngay trước "Tổng tiền thanh
+ * toán: ...", nếu không chặn sẽ lấy nhầm tổng tiền thanh toán làm tiền thuế.
+ */
 function matchAmountNear(text: string, labelRe: RegExp): number | null {
-  const idx = text.search(labelRe)
-  if (idx < 0) return null
-  const window = text.slice(idx, idx + 120)
+  const m = text.match(labelRe)
+  if (!m || m.index == null) return null
+  const start = m.index + m[0].length
+  let window = text.slice(start, start + 120)
+  const nextLabel = window.search(/Tổng|Cộng|Thuế|Số tiền viết bằng chữ|Người mua|Người bán|Hình thức/i)
+  if (nextLabel > 0) window = window.slice(0, nextLabel)
   const nums = window.match(/[\d][\d.,]{3,}/g)
   if (!nums || nums.length === 0) return null
-  return parseVnNumber(nums[nums.length - 1])
+  return parseVnMoney(nums[nums.length - 1])
+}
+
+/**
+ * Số lượng cạnh đơn vị tính (vd "lít") — vị trí số so với đơn vị đổi tuỳ mẫu
+ * hoá đơn: có mẫu in "66,1640 Lít" (số trước), có mẫu in cột "Lít | 66,1640"
+ * nên số lại đứng NGAY SAU đơn vị (mẫu MISA meInvoice thực tế). Ưu tiên tìm
+ * ngay sau, rồi mới tới ngay trước.
+ */
+function findQtyNearUnit(text: string): number | null {
+  const m = text.match(/l[íi]t/i)
+  if (!m || m.index == null) return null
+  const idx = m.index
+  const after = text.slice(idx + m[0].length, idx + m[0].length + 20)
+  const afterNum = after.match(/^\s*([\d]+[.,]?[\d]*)/)
+  if (afterNum) return parseVnQty(afterNum[1])
+  const before = text.slice(Math.max(0, idx - 20), idx)
+  const beforeNum = before.match(/([\d]+[.,]?[\d]*)\s*$/)
+  if (beforeNum) return parseVnQty(beforeNum[1])
+  return null
 }
 
 async function extractFromPdf(file: File): Promise<ExtractedInvoiceData> {
@@ -193,19 +247,27 @@ async function extractFromPdf(file: File): Promise<ExtractedInvoiceData> {
     return { source: 'pdf', confidence: 'low', ...EMPTY, raw_snippet: 'PDF không có lớp text (ảnh scan) — nhập tay số liệu.' }
   }
 
-  const so_hoa_don = matchLabel(text, /S[ốo]\s*(?:hóa\s*đơn|hoá\s*đơn)?\s*:?\s*#?\s*([A-Z0-9]{1,10})\b/i)
+  // Bắt buộc dấu ":" ngay sau "Số"/"Số hoá đơn" — tránh dính "Số nhà ..." (địa chỉ)
+  // hay "Số lượng"/"Số tài khoản" vốn không có dấu ":" ngay sau "Số".
+  const so_hoa_don = matchLabel(text, /S[ốo]\s*(?:hóa\s*đơn|hoá\s*đơn)?\s*:\s*#?\s*([A-Z0-9]{1,10})\b/i)
   const ky_hieu = matchLabel(text, /K[ýy]\s*hi[ệe]u\s*:?\s*([A-Z0-9/-]{4,15})/i)
   const ngayMatch = text.match(/Ng[àa]y\s*(\d{1,2})\s*th[áa]ng\s*(\d{1,2})\s*n[ăa]m\s*(\d{4})/i)
     ?? text.match(/(\d{1,2})[/-](\d{1,2})[/-](\d{4})/)
   const ngay = ngayMatch ? `${ngayMatch[3]}-${ngayMatch[2].padStart(2, '0')}-${ngayMatch[1].padStart(2, '0')}` : null
-  const don_vi_ban = matchLabel(text, /(?:Đơn vị bán hàng|Người bán|Đơn vị bán)\s*:?\s*([^\n\r]{3,80}?)(?:\s{2,}|Mã số thuế|MST|Địa chỉ|$)/i)
   const mst_ban = matchLabel(text, /(?:Mã số thuế|MST)\s*(?:người bán|đơn vị bán)?\s*:?\s*([\d.-]{10,14})/i)
+  let don_vi_ban = matchLabel(text, /(?:Đơn vị bán hàng|Người bán|Đơn vị bán)\s*:?\s*([^\n\r]{3,80}?)(?:\s{2,}|Mã số thuế|MST|Địa chỉ|$)/i)
+  if (!don_vi_ban) {
+    // Nhiều mẫu HĐĐT (vd MISA meInvoice) KHÔNG có nhãn "Đơn vị bán hàng" —
+    // tên người bán là đoạn text đầu tiên, trước "Mã số thuế" xuất hiện lần đầu.
+    const idx = text.search(/Mã\s*số\s*thuế/i)
+    if (idx > 2) {
+      const head = text.slice(0, idx).trim()
+      if (head.length >= 3 && head.length <= 120) don_vi_ban = head
+    }
+  }
   const tong_cong = matchAmountNear(text, /Tổng\s*cộng\s*tiền\s*thanh\s*toán|Tổng\s*tiền\s*thanh\s*toán|Tổng\s*thanh\s*toán/i)
   const thue_gtgt = matchAmountNear(text, /Tiền\s*thuế\s*GTGT|Thuế\s*GTGT/i)
-  const so_luong = (() => {
-    const m = text.match(/(\d+[.,]?\d*)\s*(?:l[íi]t|lit)\b/i)
-    return m ? parseVnNumber(m[1]) : null
-  })()
+  const so_luong = findQtyNearUnit(text)
 
   const anyField = so_hoa_don || tong_cong || don_vi_ban
   return {

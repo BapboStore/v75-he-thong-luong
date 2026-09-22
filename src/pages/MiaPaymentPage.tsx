@@ -87,7 +87,7 @@ function AttachmentsDialog({
   files: MiaInvoiceFile[]
   onClose: () => void
   onChanged: () => void
-  /** Chỉ truyền cho dòng xăng dầu — cho phép áp dữ liệu bóc tách được vào dòng. */
+  /** Chỉ truyền cho dòng xăng dầu — dữ liệu bóc tách được TỰ ĐỘNG điền vào dòng, không cần bấm thêm. */
   onApplyFuel?: (data: ExtractedInvoiceData) => void
 }) {
   const inputRef = useRef<HTMLInputElement>(null)
@@ -108,6 +108,7 @@ function AttachmentsDialog({
       await saveMiaInvoiceFile(batchId, itemTable, itemId, uploaded, extracted as unknown as Record<string, unknown> | null)
       if (extracted && (extracted.so_hoa_don || extracted.tong_cong || extracted.don_vi_ban)) {
         setLastExtracted(extracted)
+        onApplyFuel?.(extracted) // tự động điền vào dòng — không cần NV bấm thêm
       }
       onChanged()
     } catch (e) {
@@ -152,8 +153,8 @@ function AttachmentsDialog({
           {lastExtracted && (
             <Alert variant="default" className="bg-primary/5 border-primary/30">
               <AlertTitle className="text-sm">
-                Đã đọc được dữ liệu từ file {lastExtracted.source === 'xml' ? 'XML' : 'PDF'}
-                {lastExtracted.confidence === 'low' ? ' (độ tin cậy thấp — cần xác nhận kỹ)' : ''}
+                {onApplyFuel ? 'Đã tự động điền vào dòng từ file' : 'Đã đọc được dữ liệu từ file'} {lastExtracted.source === 'xml' ? 'XML' : 'PDF'}
+                {lastExtracted.confidence === 'low' ? ' (độ tin cậy thấp — vui lòng xem lại)' : ''}
               </AlertTitle>
               <AlertDescription className="text-xs space-y-1">
                 <div className="grid grid-cols-2 gap-x-3 gap-y-0.5">
@@ -164,14 +165,6 @@ function AttachmentsDialog({
                   {lastExtracted.thue_gtgt != null && <div>Thuế GTGT: <b>{fmtVND(lastExtracted.thue_gtgt)}</b></div>}
                   {lastExtracted.tong_cong != null && <div className="col-span-2">Tổng cộng: <b>{fmtVND(lastExtracted.tong_cong)}</b></div>}
                 </div>
-                {onApplyFuel && (
-                  <Button
-                    size="sm" className="mt-1.5"
-                    onClick={() => { onApplyFuel(lastExtracted); setLastExtracted(null) }}
-                  >
-                    Điền vào dòng bảng kê
-                  </Button>
-                )}
               </AlertDescription>
             </Alert>
           )}
@@ -238,23 +231,28 @@ function FuelRow({
   const save = async (patch: Partial<MiaFuelItemInput>) => {
     try { await updateMiaFuelItem(item.id, patch) } catch { /* giữ giá trị đã nhập, thử lại khi blur lần sau */ }
   }
+  // Controlled (không dùng defaultValue): bắt buộc để dữ liệu bóc tách từ hoá đơn
+  // (điền chương trình, không phải NV gõ) hiện ra ngay trên input.
   const set = <K extends keyof MiaFuelItem>(k: K, v: MiaFuelItem[K]) => setRow(r => ({ ...r, [k]: v }))
 
   return (
     <>
     <TableRow>
-      <TableCell><Input type="date" defaultValue={row.ngay ?? ''} disabled={!editable} className="h-8 w-36"
-        onChange={e => set('ngay', e.target.value || null)} onBlur={e => void save({ ngay: e.target.value || null })} /></TableCell>
-      <TableCell><Input defaultValue={row.so_hoa_don ?? ''} disabled={!editable} className="h-8 w-28" placeholder="Số HĐ"
-        onChange={e => set('so_hoa_don', e.target.value)} onBlur={e => void save({ so_hoa_don: e.target.value || null })} /></TableCell>
-      <TableCell><Input defaultValue={row.don_vi_ban ?? ''} disabled={!editable} className="h-8 min-w-[180px]" placeholder="Đơn vị bán"
-        onChange={e => set('don_vi_ban', e.target.value)} onBlur={e => void save({ don_vi_ban: e.target.value || null })} /></TableCell>
-      <TableCell><Input type="number" step="0.01" defaultValue={row.so_luong_lit ?? ''} disabled={!editable} className="h-8 w-24" placeholder="Lít"
-        onBlur={e => void save({ so_luong_lit: e.target.value === '' ? null : Number(e.target.value) })} /></TableCell>
-      <TableCell><Input type="number" step="1000" defaultValue={row.thue_gtgt ?? ''} disabled={!editable} className="h-8 w-28"
-        onBlur={e => void save({ thue_gtgt: e.target.value === '' ? null : Number(e.target.value) })} /></TableCell>
-      <TableCell><Input type="number" step="1000" defaultValue={row.tong_cong} disabled={!editable} className="h-8 w-32 font-medium"
-        onBlur={e => void save({ tong_cong: Number(e.target.value) || 0 })} /></TableCell>
+      <TableCell><Input type="date" value={row.ngay ?? ''} disabled={!editable} className="h-8 w-36"
+        onChange={e => set('ngay', e.target.value || null)} onBlur={() => void save({ ngay: row.ngay })} /></TableCell>
+      <TableCell><Input value={row.so_hoa_don ?? ''} disabled={!editable} className="h-8 w-28" placeholder="Số HĐ"
+        onChange={e => set('so_hoa_don', e.target.value)} onBlur={() => void save({ so_hoa_don: row.so_hoa_don || null })} /></TableCell>
+      <TableCell><Input value={row.don_vi_ban ?? ''} disabled={!editable} className="h-8 min-w-[180px]" placeholder="Đơn vị bán"
+        onChange={e => set('don_vi_ban', e.target.value)} onBlur={() => void save({ don_vi_ban: row.don_vi_ban || null })} /></TableCell>
+      <TableCell><Input type="number" step="0.01" value={row.so_luong_lit ?? ''} disabled={!editable} className="h-8 w-24" placeholder="Lít"
+        onChange={e => set('so_luong_lit', e.target.value === '' ? null : Number(e.target.value))}
+        onBlur={() => void save({ so_luong_lit: row.so_luong_lit })} /></TableCell>
+      <TableCell><Input type="number" step="1000" value={row.thue_gtgt ?? ''} disabled={!editable} className="h-8 w-28"
+        onChange={e => set('thue_gtgt', e.target.value === '' ? null : Number(e.target.value))}
+        onBlur={() => void save({ thue_gtgt: row.thue_gtgt })} /></TableCell>
+      <TableCell><Input type="number" step="1000" value={row.tong_cong} disabled={!editable} className="h-8 w-32 font-medium"
+        onChange={e => set('tong_cong', Number(e.target.value) || 0)}
+        onBlur={() => void save({ tong_cong: row.tong_cong })} /></TableCell>
       <TableCell>
         <div className="flex items-center gap-0.5">
           <AttachButton count={files.length} onClick={() => setShowAtt(true)} />
@@ -297,12 +295,14 @@ function FuelTab({ batchId, editable, items, files, onItemsChange, onFilesChange
   onFilesChange: () => void
 }) {
   const [error, setError] = useState<string | null>(null)
+  const [uploading, setUploading] = useState(false)
+  const inputRef = useRef<HTMLInputElement>(null)
   const total = useMemo(() => items.reduce((s, i) => s + Number(i.tong_cong || 0), 0), [items])
 
   const addRow = async () => {
     try {
       const created = await createMiaFuelItem({ batch_id: batchId, tong_cong: 0 })
-      onItemsChange([...items, created])
+      onItemsChange([created, ...items])
     } catch (e) { setError(e instanceof Error ? e.message : 'Không thêm được dòng.') }
   }
   const delRow = async (id: string) => {
@@ -311,9 +311,52 @@ function FuelTab({ batchId, editable, items, files, onItemsChange, onFilesChange
     catch (e) { setError(e instanceof Error ? e.message : 'Không xoá được dòng.') }
   }
 
+  /** Tải hoá đơn lên → đọc dữ liệu → tạo luôn 1 dòng mới điền sẵn, đưa lên đầu bảng. */
+  const onUploadInvoice = async (file: File | undefined) => {
+    if (!file) return
+    const ext = file.name.toLowerCase().endsWith('.xml') || file.name.toLowerCase().endsWith('.pdf')
+    if (!ext) { setError('Chỉ nhận file PDF hoặc XML.'); return }
+    setUploading(true); setError(null)
+    try {
+      const [uploaded, extracted] = await Promise.all([
+        uploadMiaInvoiceFile(batchId, file),
+        extractInvoiceData(file).catch(() => null),
+      ])
+      const created = await createMiaFuelItem({
+        batch_id: batchId,
+        so_hoa_don: extracted?.so_hoa_don ?? null,
+        ngay: extracted?.ngay ?? null,
+        don_vi_ban: extracted?.don_vi_ban ?? null,
+        so_luong_lit: extracted?.so_luong ?? null,
+        thue_gtgt: extracted?.thue_gtgt ?? null,
+        tong_cong: extracted?.tong_cong ?? 0,
+      })
+      await saveMiaInvoiceFile(batchId, 'fuel', created.id, uploaded, extracted as unknown as Record<string, unknown> | null)
+      onItemsChange([created, ...items])
+      onFilesChange()
+      if (!extracted?.so_hoa_don && !extracted?.tong_cong) {
+        setError('Đã đính kèm file nhưng không đọc được số liệu tự động — vui lòng nhập tay dòng vừa thêm ở đầu bảng.')
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Không tải được hoá đơn.')
+    } finally {
+      setUploading(false)
+      if (inputRef.current) inputRef.current.value = ''
+    }
+  }
+
   return (
     <div className="space-y-3">
       {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
+      {editable && (
+        <div>
+          <input ref={inputRef} type="file" accept=".pdf,.xml" className="hidden" onChange={e => void onUploadInvoice(e.target.files?.[0])} />
+          <Button size="sm" disabled={uploading} onClick={() => inputRef.current?.click()}>
+            {uploading ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Paperclip className="mr-1.5 h-4 w-4" />}
+            {uploading ? 'Đang đọc hoá đơn…' : 'Đính kèm hoá đơn (tự điền dòng mới)'}
+          </Button>
+        </div>
+      )}
       <div className="overflow-x-auto rounded-md border">
         <Table>
           <TableHeader>
@@ -334,7 +377,7 @@ function FuelTab({ batchId, editable, items, files, onItemsChange, onFilesChange
       </div>
       <div className="flex items-center justify-between">
         {editable ? (
-          <Button variant="outline" size="sm" onClick={addRow}><Plus className="mr-1.5 h-4 w-4" /> Thêm dòng</Button>
+          <Button variant="outline" size="sm" onClick={addRow}><Plus className="mr-1.5 h-4 w-4" /> Thêm dòng trống (nhập tay)</Button>
         ) : <span />}
         <div className="text-sm">Tổng tiền nhiên liệu: <span className="font-bold text-primary">{fmtVND(total)}</span></div>
       </div>
@@ -683,7 +726,6 @@ function BatchDetail({ batch: initialBatch, canApprove, canMarkPaid, onBack, onR
   const [tollItems, setTollItems] = useState<MiaTollItem[]>([])
   const [overnightItems, setOvernightItems] = useState<MiaOvernightItem[]>([])
   const [files, setFiles] = useState<MiaInvoiceFile[]>([])
-  const [showAtt, setShowAtt] = useState(false)
 
   const editable = batch.status === 'draft' || batch.status === 'rejected'
 
@@ -699,8 +741,6 @@ function BatchDetail({ batch: initialBatch, canApprove, canMarkPaid, onBack, onR
     finally { setLoading(false) }
   }, [batch.id])
   useEffect(() => { void loadAll() }, [loadAll])
-
-  const batchFiles = files.filter(f => f.item_table === 'batch')
 
   const tabs: { key: DetailTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
     { key: 'fuel', label: 'Xăng dầu', icon: Fuel },
@@ -721,9 +761,6 @@ function BatchDetail({ batch: initialBatch, canApprove, canMarkPaid, onBack, onR
             {batch.employee_name} · {batch.doi || '—'} · {batch.mac_xe || '—'} {batch.bien_so ? `· ${batch.bien_so}` : ''} · {fmtDate(batch.tu_ngay)} → {fmtDate(batch.den_ngay)}
           </p>
         </div>
-        <Button variant="outline" size="sm" onClick={() => setShowAtt(true)}>
-          <Paperclip className="mr-1.5 h-4 w-4" /> Chứng từ khác ({batchFiles.length})
-        </Button>
       </div>
 
       {batch.decide_note && (
@@ -772,15 +809,6 @@ function BatchDetail({ batch: initialBatch, canApprove, canMarkPaid, onBack, onR
             />
           )}
         </>
-      )}
-
-      {showAtt && (
-        <AttachmentsDialog
-          batchId={batch.id} itemTable="batch" itemId={batch.id}
-          title="Chứng từ chung của đợt (không thuộc riêng dòng nào)"
-          editable={editable} files={batchFiles}
-          onClose={() => setShowAtt(false)} onChanged={() => void loadAll()}
-        />
       )}
     </div>
   )
