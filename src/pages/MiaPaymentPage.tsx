@@ -38,7 +38,7 @@ import { fmtVND } from '@/lib/utils'
 import { ORG } from '@/lib/org'
 import { soTienBangChu } from '@/lib/vnWords'
 import {
-  exportFuelPdfWithInvoices, exportHtmlToWord, exportMiaElementToPdf, exportMiaExcelStyled,
+  exportFuelPdfWithInvoices, exportFuelWordWithInvoices, exportHtmlToWord, exportMiaElementToPdf, exportMiaExcelStyled,
   printFuelWithInvoices, printMiaElement, type InvoiceAppendixFile, type MiaExcelSpec,
 } from '@/lib/miaExport'
 import { extractInvoiceData, type ExtractedInvoiceData } from '@/lib/invoiceExtract'
@@ -103,7 +103,8 @@ function PrintPreviewDialog({ title, fileName, orientation = 'landscape', onClos
   onClose: () => void
   /** Tuỳ chọn — mỗi tab tự dựng dữ liệu Excel/Word riêng từ đúng số liệu đang có (không đọc lại DOM). */
   onExportExcel?: () => void
-  onExportWord?: () => void
+  /** Fuel truyền hàm async (gộp hoá đơn đính kèm vào Word) — các tab khác có thể trả về đồng bộ. */
+  onExportWord?: () => void | Promise<void>
   /** CHỈ bảng kê Xăng dầu truyền vào — gộp thêm hoá đơn đính kèm làm phụ lục PDF/In (xem miaExport.ts). */
   invoiceAppendix?: { files: InvoiceAppendixFile[] }
   children: React.ReactNode
@@ -148,6 +149,18 @@ function PrintPreviewDialog({ title, fileName, orientation = 'landscape', onClos
     }
   }
 
+  const onExportWordClick = async () => {
+    if (!onExportWord) return
+    setBusy(true); setError(null)
+    try {
+      await onExportWord()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Không xuất được Word.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   return (
     <Dialog open onOpenChange={(o) => { if (!o) onClose() }}>
       <DialogContent onClose={onClose} className="max-w-5xl">
@@ -156,7 +169,7 @@ function PrintPreviewDialog({ title, fileName, orientation = 'landscape', onClos
           <DialogDescription>
             Xem trước bảng kê theo đúng mẫu giấy (khổ A4) — tải PDF/Word/Excel hoặc in trực tiếp.
             {invoiceAppendix && invoiceAppendix.files.length > 0 && (
-              <> {'Tải PDF/In sẽ gộp thêm '}{invoiceAppendix.files.length}{' hoá đơn đính kèm làm phụ lục.'}</>
+              <> {'Tải PDF/Word/In sẽ gộp thêm '}{invoiceAppendix.files.length}{' hoá đơn đính kèm làm phụ lục.'}</>
             )}
           </DialogDescription>
         </DialogHeader>
@@ -170,7 +183,7 @@ function PrintPreviewDialog({ title, fileName, orientation = 'landscape', onClos
             <Button variant="secondary" onClick={onExportExcel}><FileSpreadsheet className="mr-1.5 h-4 w-4" /> Tải Excel</Button>
           )}
           {onExportWord && (
-            <Button variant="secondary" onClick={onExportWord}><FileText className="mr-1.5 h-4 w-4" /> Tải Word</Button>
+            <Button variant="secondary" onClick={() => void onExportWordClick()} disabled={busy}><FileText className="mr-1.5 h-4 w-4" /> Tải Word</Button>
           )}
           <Button variant="secondary" onClick={() => void onPrint()} disabled={busy}><Printer className="mr-1.5 h-4 w-4" /> In</Button>
           <Button onClick={onExportPdf} disabled={busy}>
@@ -856,7 +869,11 @@ function FuelTab({ batch, batchId, editable, items, files, onItemsChange, onFile
       {showPrint && (
         <PrintPreviewDialog title="Bảng kê xăng dầu" fileName={`BangKeXangDau_MiaDot${batch.mia_dot}_${batch.employee_name ?? ''}`} onClose={() => setShowPrint(false)}
           onExportExcel={() => void exportMiaExcelStyled(`BangKeXangDau_MiaDot${batch.mia_dot}_${batch.employee_name ?? ''}`, fuelToExcel(batch, items)).catch(e => alert(e instanceof Error ? e.message : 'Không xuất được Excel.'))}
-          onExportWord={() => exportHtmlToWord(fuelToWordHtml(batch, items), 'Bảng kê xăng dầu', `BangKeXangDau_MiaDot${batch.mia_dot}_${batch.employee_name ?? ''}`)}
+          onExportWord={() => exportFuelWordWithInvoices({
+            html: fuelToWordHtml(batch, items), title: 'Bảng kê xăng dầu',
+            fileName: `BangKeXangDau_MiaDot${batch.mia_dot}_${batch.employee_name ?? ''}`,
+            invoiceFiles: files.filter(f => f.item_table === 'fuel'), fetchBlob: fetchInvoiceBlob,
+          })}
           invoiceAppendix={{ files: files.filter(f => f.item_table === 'fuel') }}>
           <FuelPrintContent batch={batch} items={items} />
         </PrintPreviewDialog>

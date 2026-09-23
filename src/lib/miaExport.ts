@@ -30,6 +30,17 @@ function safeFileName(s: string): string {
     .slice(0, 100) || 'bang_ke'
 }
 
+/**
+ * Quy định trình bày văn bản hành chính nội bộ (theo yêu cầu V75 2026-09-23):
+ * TOÀN BỘ chữ khi in ra giấy và khi xuất Word đều dùng Times New Roman cỡ
+ * 14 — áp `!important` đè lên mọi class Tailwind (text-xs/text-sm...) vốn
+ * chỉ để hiển thị gọn trên màn hình xem trước, không áp cho bản xem trước
+ * trên Dialog (giữ nguyên cỡ chữ nhỏ cho dễ nhìn tổng thể) hay khi Tải PDF
+ * (xuất ảnh chụp màn hình xem trước, không phải văn bản in/Word).
+ */
+const PRINT_FONT_FAMILY = "'Times New Roman', Times, serif"
+const PRINT_FONT_CSS = `font-family: ${PRINT_FONT_FAMILY} !important; font-size: 14pt !important;`
+
 function downloadBlob(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
@@ -92,6 +103,7 @@ export function printMiaElement(source: HTMLElement, orientation: 'portrait' | '
         display: block !important; position: static !important; z-index: auto !important;
         width: 100% !important; max-width: none !important; max-height: none !important; overflow: visible !important;
       }
+      #${printId}, #${printId} * { ${PRINT_FONT_CSS} }
     }
   `
   document.head.appendChild(style)
@@ -449,6 +461,7 @@ export async function printFuelWithInvoices(
         display: block !important; position: static !important; z-index: auto !important;
         width: 100% !important; max-width: none !important; max-height: none !important; overflow: visible !important;
       }
+      #${printId}, #${printId} * { ${PRINT_FONT_CSS} }
     }
   `
   document.head.appendChild(style)
@@ -487,17 +500,86 @@ export function exportHtmlToWord(innerHtml: string, title: string, fileName: str
     margin: 1.3cm 1cm 1.3cm 1cm;
   }
   div.Section1 { page: Section1; }
-  body { font-family: Arial, Helvetica, sans-serif; font-size: 10.5pt; }
+  /* Quy định trình bày văn bản hành chính nội bộ (V75 2026-09-23): toàn bộ
+     chữ dùng Times New Roman cỡ 14 — khai lặp lại trên từng loại thẻ (không
+     chỉ body) vì bộ lọc nhập HTML của Word không luôn kế thừa font xuống
+     bảng biểu một cách đáng tin cậy. */
+  body, table, th, td, p, h2, li, span {
+    font-family: 'Times New Roman', Times, serif;
+    font-size: 14pt;
+  }
   table { border-collapse: collapse; width: 100%; table-layout: fixed; }
-  th, td { border: 0.5pt solid #000; padding: 3pt 4pt; font-size: 9.5pt; word-wrap: break-word; }
+  th, td { border: 0.5pt solid #000; padding: 3pt 4pt; word-wrap: break-word; }
   th { background: #E5E7EB; font-weight: bold; text-align: center; }
-  h2 { font-size: 14pt; margin: 4pt 0; }
+  h2 { margin: 4pt 0; }
 </style>
 </head>
 <body><div class="Section1">${innerHtml}</div></body>
 </html>`
   const blob = new Blob(['﻿' + html], { type: 'application/msword' })
   downloadBlob(blob, `${safeFileName(fileName)}.doc`)
+}
+
+function escapeHtml(s: string): string {
+  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+}
+
+/** Bản HTML-string của {@link buildXmlSummaryElement} — dùng để chèn thẳng vào file Word (không cần DOM/canvas). */
+function buildXmlSummaryWordHtml(
+  heading: string,
+  files: { file_name: string; extracted?: Record<string, unknown> | null; note?: string }[],
+): string {
+  const rows = files.map((f, i) => `<tr>
+    <td style="text-align:center">${i + 1}</td><td>${escapeHtml(f.file_name)}</td>
+    <td>${escapeHtml(extractedStr(f.extracted, 'so_hoa_don') ?? '—')}</td>
+    <td>${escapeHtml(extractedStr(f.extracted, 'ngay') ?? '—')}</td>
+    <td>${escapeHtml(extractedStr(f.extracted, 'don_vi_ban') ?? '—')}</td>
+    <td>${escapeHtml(extractedStr(f.extracted, 'mst_ban') ?? '—')}</td>
+    <td style="text-align:right">${fmtVndLocal(extractedMoney(f.extracted, 'thue_gtgt'))}</td>
+    <td style="text-align:right">${fmtVndLocal(extractedMoney(f.extracted, 'tong_cong'))}</td>
+    <td>${escapeHtml(f.note ?? '')}</td>
+  </tr>`).join('')
+  return `<br style="page-break-before:always;mso-page-break-before:always" clear="all" />
+    <h2>${escapeHtml(heading)}</h2>
+    <p style="font-size:11pt;color:#555555">Hoá đơn điện tử (XML) không có bản thể hiện dạng hình ảnh như PDF — dữ liệu dưới đây do hệ thống tự đọc từ file gốc lúc đính kèm, đối chiếu file gốc trong hệ thống khi cần kiểm tra lại.</p>
+    <table><colgroup><col style="width:5%"><col style="width:18%"><col style="width:10%"><col style="width:10%"><col style="width:20%"><col style="width:12%"><col style="width:10%"><col style="width:10%"><col style="width:15%"></colgroup>
+    <thead><tr><th>STT</th><th>Tên file</th><th>Số hoá đơn</th><th>Ngày</th><th>Đơn vị bán</th><th>MST bán</th><th>Thuế GTGT</th><th>Tổng cộng</th><th>Ghi chú</th></tr></thead>
+    <tbody>${rows}</tbody></table>`
+}
+
+/**
+ * Xuất Word bảng kê Xăng dầu + gộp hoá đơn đính kèm NGAY TRONG file — CHỈ
+ * dùng cho Fuel (giống PDF/In, xem giải thích phạm vi ở đầu mục phụ lục).
+ * Hoá đơn PDF đính kèm được `pdfjs-dist` render thành ảnh rồi nhúng thẳng
+ * bằng data URI base64 (`<img src="data:...">`) — bộ lọc nhập HTML của Word
+ * đọc được ảnh base64 bình thường từ Word 2007 trở lên. File XML không có
+ * ảnh thì thêm 1 bảng dữ liệu đã bóc tách (giống phụ lục PDF/In).
+ */
+export async function exportFuelWordWithInvoices(opts: {
+  html: string
+  title: string
+  fileName: string
+  invoiceFiles: InvoiceAppendixFile[]
+  fetchBlob: (storagePath: string) => Promise<Blob>
+}): Promise<void> {
+  let appendix = ''
+  const noImageFiles: { file_name: string; extracted?: Record<string, unknown> | null; note?: string }[] = []
+  for (const f of opts.invoiceFiles) {
+    if (!isPdfInvoiceFile(f)) { noImageFiles.push({ file_name: f.file_name, extracted: f.extracted }); continue }
+    try {
+      const blob = await opts.fetchBlob(f.storage_path)
+      const images = await renderPdfBlobToImages(blob)
+      for (const img of images) {
+        appendix += `<br style="page-break-before:always;mso-page-break-before:always" clear="all" /><p><img src="${img.dataUrl}" style="width:100%;height:auto" /></p>`
+      }
+    } catch {
+      noImageFiles.push({ file_name: f.file_name, extracted: f.extracted, note: 'Không đọc được nội dung để chèn ảnh' })
+    }
+  }
+  if (noImageFiles.length > 0) {
+    appendix += buildXmlSummaryWordHtml('Phụ lục — Chứng từ không có bản thể hiện dạng ảnh (XML/khác)', noImageFiles)
+  }
+  exportHtmlToWord(opts.html + appendix, opts.title, opts.fileName)
 }
 
 // =============================================================

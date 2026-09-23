@@ -76,6 +76,10 @@ const XML_TAGS = {
   thue_gtgt: ['tgtthue', 'tienthuegtgt', 'thuegtgt'],
 } as const
 
+/** Tên thẻ SỐ LƯỢNG / ĐƠN VỊ TÍNH của từng dòng hàng — dùng riêng để dò ra số lít xăng dầu (xem {@link findFuelSoLuongXml}). */
+const XML_QTY_TAGS = ['sluong', 'soluong', 'soluongsp']
+const XML_UNIT_TAGS = ['dvtinh', 'donvitinh']
+
 function findTagText(root: Element, candidates: readonly string[]): string | null {
   const all = root.getElementsByTagName('*')
   for (const cand of candidates) {
@@ -88,6 +92,36 @@ function findTagText(root: Element, candidates: readonly string[]): string | nul
     }
   }
   return null
+}
+
+/**
+ * Số lượng (lít) hoá đơn xăng dầu từ XML — KHÔNG thể chỉ lấy thẻ SLuong đầu
+ * tiên như các trường khác vì hoá đơn có thể có NHIỀU dòng hàng khác đơn vị
+ * tính (vd vừa xăng vừa dầu nhớt, hoặc kèm phí dịch vụ) — lấy nhầm dòng khác
+ * sẽ ra số lít sai. Ghép mỗi thẻ SLuong với thẻ ĐVTinh nằm CÙNG dòng hàng
+ * (cùng phần tử cha trực tiếp — đúng theo cấu trúc XML hoá đơn điện tử chuẩn
+ * TT78/2021, mỗi dòng hàng là 1 phần tử lặp chứa cả tên hàng/đơn vị tính/số
+ * lượng), CHỈ cộng dồn dòng nào có đơn vị tính là "lít" — bỏ qua các dòng
+ * khác (phí, dầu nhớt tính theo "chai/lọ"...).
+ */
+function findFuelSoLuongXml(root: Element): number | null {
+  const qtyEls = Array.from(root.getElementsByTagName('*')).filter(
+    (el) => el.children.length === 0 && XML_QTY_TAGS.includes(el.localName?.toLowerCase() ?? ''),
+  )
+  let total = 0
+  let matched = false
+  for (const qtyEl of qtyEls) {
+    const parent = qtyEl.parentElement
+    if (!parent) continue
+    const unitEl = Array.from(parent.children).find(
+      (el) => el.children.length === 0 && XML_UNIT_TAGS.includes(el.localName?.toLowerCase() ?? ''),
+    )
+    if (unitEl?.textContent && /l[íi]t/i.test(unitEl.textContent)) {
+      const v = parseXmlDecimal(qtyEl.textContent)
+      if (v != null) { total += v; matched = true }
+    }
+  }
+  return matched ? total : null
 }
 
 /**
@@ -106,20 +140,25 @@ function parseVnMoney(raw: string | null): number | null {
 }
 
 /**
- * Số tiền đọc từ thẻ SỐ trong XML hoá đơn điện tử (kiểu `decimal` chuẩn
- * XML Schema, vd thẻ `TgTTTBSo`) — dấu CHẤM ở đây LÀ phần thập phân (theo
- * chuẩn XML), KHÔNG PHẢI phân cách nghìn như cách hiển thị tiếng Việt trên
- * PDF. Từng dùng nhầm {@link parseVnMoney} ở đây khiến "1500000.00" (1,5
- * triệu) bị đọc thành 150000000 (x100, thừa 2 số 0) — phần mềm phát hành
- * hoá đơn nào xuất kèm ".00" là bị lỗi ngay. Parse bằng `Number()` trực
- * tiếp rồi làm tròn (VND không có số lẻ).
+ * Số đọc từ thẻ SỐ trong XML hoá đơn điện tử (kiểu `decimal` chuẩn XML
+ * Schema, vd thẻ `TgTTTBSo`/`SLuong`) — dấu CHẤM ở đây LÀ phần thập phân
+ * (theo chuẩn XML), KHÔNG PHẢI phân cách nghìn như cách hiển thị tiếng Việt
+ * trên PDF. Từng dùng nhầm {@link parseVnMoney} cho tiền ở đây khiến
+ * "1500000.00" (1,5 triệu) bị đọc thành 150000000 (x100, thừa 2 số 0) —
+ * phần mềm phát hành hoá đơn nào xuất kèm ".00" là bị lỗi ngay.
  */
-function parseXmlMoney(raw: string | null): number | null {
+function parseXmlDecimal(raw: string | null): number | null {
   if (!raw) return null
   const cleaned = raw.trim().replace(/[^\d.-]/g, '')
   if (!/\d/.test(cleaned)) return null
   const n = Number(cleaned)
-  return Number.isFinite(n) ? Math.round(n) : null
+  return Number.isFinite(n) ? n : null
+}
+
+/** Tiền (VND không có số lẻ) đọc từ thẻ XML — xem {@link parseXmlDecimal}. */
+function parseXmlMoney(raw: string | null): number | null {
+  const n = parseXmlDecimal(raw)
+  return n == null ? null : Math.round(n)
 }
 
 /**
@@ -171,7 +210,8 @@ async function extractFromXml(file: File): Promise<ExtractedInvoiceData> {
     ngay: parseVnDate(findTagText(root, XML_TAGS.ngay)),
     don_vi_ban: findTagText(root, XML_TAGS.don_vi_ban),
     mst_ban: findTagText(root, XML_TAGS.mst_ban),
-    so_luong: null, // XML tổng hợp có thể có nhiều dòng hàng — số lượng lít lấy ở nhánh PDF/nhập tay
+    // Ghép theo dòng hàng có đơn vị tính "lít" — xem giải thích ở findFuelSoLuongXml().
+    so_luong: findFuelSoLuongXml(root),
     thue_gtgt: parseXmlMoney(findTagText(root, XML_TAGS.thue_gtgt)),
     tong_cong,
     raw_snippet: null,
@@ -198,16 +238,46 @@ export function loadPdfjs() {
   return pdfjsReady
 }
 
+/**
+ * pdfjs trả text theo từng "item" rời rạc theo trình tự vẽ trong PDF, KHÔNG
+ * có ký tự xuống dòng giữa các dòng hiển thị trên trang. Nối thẳng bằng dấu
+ * cách (cách cũ) biến CẢ TRANG thành 1 dòng dài — khiến mọi regex bóc tách
+ * theo nhãn giới hạn trong 1 dòng (`[^\n\r]...`) vô tình khớp NHẦM SANG chữ
+ * ở dòng khác (vd nhãn "Đơn vị bán hàng" ăn luôn vài dòng ở giữa tới tận khi
+ * gặp "Mã số thuế") — đây là nguyên nhân "Đơn vị bán" đọc sai NV đã báo.
+ * Khắc phục: dùng toạ độ Y của từng item (item.transform[5], hệ trục PDF gốc
+ * dưới-trái nên Y giảm dần khi xuống trang) để gộp lại thành DÒNG thật, rồi
+ * sắp các item trong cùng 1 dòng theo X (trái→phải) trước khi nối.
+ */
 async function pdfToText(file: File): Promise<string> {
   const pdfjs = await loadPdfjs()
   const buf = await file.arrayBuffer()
   const doc = await pdfjs.getDocument({ data: buf }).promise
   const pages: string[] = []
   const maxPages = Math.min(doc.numPages, 5) // hoá đơn 1-2 trang; chặn trần tránh file lạc
+  const Y_TOLERANCE = 2 // cùng 1 dòng nếu lệch Y trong khoảng này (đơn vị point PDF)
   for (let p = 1; p <= maxPages; p++) {
     const page = await doc.getPage(p)
     const content = await page.getTextContent()
-    pages.push(content.items.map((it) => ('str' in it ? it.str : '')).join(' '))
+    const items = content.items
+      .filter((it): it is typeof it & { str: string; transform: number[] } => 'str' in it && it.str.trim() !== '')
+      .map((it) => ({ str: it.str, x: it.transform[4], y: it.transform[5] }))
+    // Sắp theo Y giảm dần (trên→dưới trang) rồi X tăng dần (trái→phải) trong cùng 1 dòng.
+    items.sort((a, b) => (Math.abs(a.y - b.y) > Y_TOLERANCE ? b.y - a.y : a.x - b.x))
+    const lines: string[] = []
+    let currentY: number | null = null
+    let currentLine: string[] = []
+    for (const it of items) {
+      if (currentY === null || Math.abs(it.y - currentY) > Y_TOLERANCE) {
+        if (currentLine.length > 0) lines.push(currentLine.join(' '))
+        currentLine = [it.str]
+        currentY = it.y
+      } else {
+        currentLine.push(it.str)
+      }
+    }
+    if (currentLine.length > 0) lines.push(currentLine.join(' '))
+    pages.push(lines.join('\n'))
   }
   return pages.join('\n')
 }
@@ -274,14 +344,20 @@ async function extractFromPdf(file: File): Promise<ExtractedInvoiceData> {
     ?? text.match(/(\d{1,2})[/-](\d{1,2})[/-](\d{4})/)
   const ngay = ngayMatch ? `${ngayMatch[3]}-${ngayMatch[2].padStart(2, '0')}-${ngayMatch[1].padStart(2, '0')}` : null
   const mst_ban = matchLabel(text, /(?:Mã số thuế|MST)\s*(?:người bán|đơn vị bán)?\s*:?\s*([\d.-]{10,14})/i)
-  let don_vi_ban = matchLabel(text, /(?:Đơn vị bán hàng|Người bán|Đơn vị bán)\s*:?\s*([^\n\r]{3,80}?)(?:\s{2,}|Mã số thuế|MST|Địa chỉ|$)/i)
+  // `m` (multiline): sau khi pdfToText() dựng lại xuống dòng thật theo toạ độ
+  // Y, `$` ở đây PHẢI khớp cuối MỖI DÒNG (không phải cuối cả văn bản) mới
+  // chặn được việc nuốt nhầm sang dòng kế tiếp.
+  let don_vi_ban = matchLabel(text, /(?:Đơn vị bán hàng|Người bán|Đơn vị bán)\s*:?\s*([^\n\r]{3,80}?)(?:\s{2,}|Mã số thuế|MST|Địa chỉ|$)/im)
   if (!don_vi_ban) {
     // Nhiều mẫu HĐĐT (vd MISA meInvoice) KHÔNG có nhãn "Đơn vị bán hàng" —
-    // tên người bán là đoạn text đầu tiên, trước "Mã số thuế" xuất hiện lần đầu.
+    // tên người bán thường là DÒNG NGAY TRƯỚC "Mã số thuế" xuất hiện lần đầu
+    // (không phải toàn bộ đoạn từ đầu trang — đầu trang còn có số hoá đơn,
+    // ký hiệu, ngày lập... nếu lấy hết sẽ dính rác vào tên đơn vị bán).
     const idx = text.search(/Mã\s*số\s*thuế/i)
     if (idx > 2) {
-      const head = text.slice(0, idx).trim()
-      if (head.length >= 3 && head.length <= 120) don_vi_ban = head
+      const linesBefore = text.slice(0, idx).split('\n').map((l) => l.trim()).filter(Boolean)
+      const candidate = linesBefore[linesBefore.length - 1]
+      if (candidate && candidate.length >= 3 && candidate.length <= 120) don_vi_ban = candidate
     }
   }
   const tong_cong = matchAmountNear(text, /Tổng\s*cộng\s*tiền\s*thanh\s*toán|Tổng\s*tiền\s*thanh\s*toán|Tổng\s*thanh\s*toán/i)
