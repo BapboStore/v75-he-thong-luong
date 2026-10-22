@@ -71,3 +71,21 @@ describe('autofillSuggestions', () => {
     expect(presence.get('a|2026-09-01')).toMatchObject({ first: '2026-09-01T01:00:00Z', last: '2026-09-01T10:30:00Z', count: 2 })
   })
 })
+
+describe('groupCheckins — cờ thiết bị + điểm danh ngoài (v0.37–0.38)', () => {
+  it('gom tên NV dùng chung máy, thiết bị mới và lý do điểm danh ngoài chờ duyệt', () => {
+    const p = groupCheckins([
+      { employee_id: 'a', ngay: '2026-10-22', checked_at: '2026-10-22T01:00:00Z', kind: 'in', is_valid: true,
+        flags: ['shared_device'], shared_with: ['Nguyễn B'] },
+      { employee_id: 'a', ngay: '2026-10-22', checked_at: '2026-10-22T10:00:00Z', kind: 'out', is_valid: false,
+        flags: ['new_device', 'shared_device'], shared_with: ['Nguyễn B', 'Trần C'],
+        remote: true, remote_reason: 'di_hop', review_status: 'pending' },
+      { employee_id: 'a', ngay: '2026-10-22', checked_at: '2026-10-22T11:00:00Z', kind: 'out', is_valid: true,
+        remote: true, remote_reason: 'cong_tac', review_status: 'approved' },
+    ]).get('a|2026-10-22')!
+    expect(p.sharedWith).toEqual(['Nguyễn B', 'Trần C'])
+    expect(p.newDevice).toBe(true)
+    expect(p.remotePending).toEqual(['Đi họp'])
+    expect(p.valid).toBe(true)
+  })
+})

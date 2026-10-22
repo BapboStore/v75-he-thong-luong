@@ -125,6 +125,16 @@ export interface CheckinLite {
   employee_id: string | null; ngay: string; checked_at: string; kind: string; is_valid: boolean
   /** v0.37 — cờ chống điểm danh hộ + NV dùng chung thiết bị */
   flags?: string[]; shared_with?: string[]
+  /** v0.38 — điểm danh ngoài */
+  remote?: boolean; remote_reason?: string | null; review_status?: string | null
+}
+
+export const REMOTE_REASON_LABEL: Record<string, string> = {
+  cong_tac: 'Đi công tác',
+  di_doan: 'Đi đoàn',
+  di_hop: 'Đi họp',
+  cho_thue: 'Lao động cho thuê',
+  khac: 'Khác',
 }
 export interface LeaveLite { employee_id: string; type: string; from_date: string; to_date: string; status: string }
 
@@ -134,6 +144,8 @@ export interface DayPresence {
   sharedWith: string[]
   /** Điểm danh từ thiết bị chưa từng dùng */
   newDevice: boolean
+  /** Lý do các lượt điểm danh ngoài đang CHỜ DUYỆT */
+  remotePending: string[]
 }
 
 /** Gom điểm danh theo NV + ngày: giờ đến sớm nhất, giờ về muộn nhất, có lượt hợp lệ không. */
@@ -142,8 +154,9 @@ export function groupCheckins(checkins: CheckinLite[]): Map<string, DayPresence>
   for (const c of checkins) {
     if (!c.employee_id) continue
     const k = `${c.employee_id}|${c.ngay}`
-    const p = m.get(k) ?? { first: null, last: null, valid: false, count: 0, sharedWith: [], newDevice: false }
+    const p = m.get(k) ?? { first: null, last: null, valid: false, count: 0, sharedWith: [], newDevice: false, remotePending: [] }
     p.count++
+    if (c.remote && c.review_status === 'pending') p.remotePending.push(REMOTE_REASON_LABEL[c.remote_reason ?? ''] ?? 'Điểm danh ngoài')
     if (c.flags?.includes('new_device')) p.newDevice = true
     for (const n of c.shared_with ?? []) if (!p.sharedWith.includes(n)) p.sharedWith.push(n)
     p.valid = p.valid || c.is_valid

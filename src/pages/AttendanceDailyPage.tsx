@@ -20,6 +20,7 @@ import { Label } from '@/components/ui/label'
 import { Select } from '@/components/ui/select'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { useAuth } from '@/contexts/AuthContext'
+import { RemoteCheckinReview } from '@/components/RemoteCheckinReview'
 import {
   listApprovedLeavesInRange, listAttendanceDriver, listAttendanceOffice, listAttendanceSecurity,
   listAttendanceTechnician, listCheckins, listDailyAttendance, listDepartments, listEmployees,
@@ -295,6 +296,8 @@ export default function AttendanceDailyPage() {
       {error && <Alert variant="destructive"><AlertTitle>Lỗi</AlertTitle><AlertDescription>{error}</AlertDescription></Alert>}
       {info && <Alert variant="success"><AlertDescription>{info}</AlertDescription></Alert>}
 
+      <RemoteCheckinReview employeeIds={emps.map(e => e.id)} onDecided={load} hideWhenEmpty />
+
       {mode === 'code' && (
         <div className="flex flex-wrap items-center gap-1.5 rounded-md border bg-card p-2">
           {codes.map(c => (
@@ -314,6 +317,7 @@ export default function AttendanceDailyPage() {
           <span className="ml-auto flex items-center gap-3 text-[11px] text-muted-foreground">
             <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-green-500" /> có điểm danh hợp lệ</span>
             <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-amber-500" /> điểm danh ngoài phạm vi</span>
+            <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-sky-500" /> điểm danh ngoài chờ duyệt</span>
             <span className="flex items-center gap-1"><span className="h-0 w-0 border-b-[7px] border-r-[7px] border-b-red-600 border-r-transparent" /> cùng máy với người khác</span>
             <span className="flex items-center gap-1"><span className="h-0 w-0 border-b-[7px] border-r-[7px] border-b-violet-500 border-r-transparent" /> thiết bị mới</span>
           </span>
@@ -367,6 +371,7 @@ export default function AttendanceDailyPage() {
                       p ? `Điểm danh: ${fmtTime(p.first)}${p.last && p.last !== p.first ? ` → ${fmtTime(p.last)}` : ''}${p.valid ? '' : ' (ngoài phạm vi)'}` : '',
                       p?.sharedWith.length ? `⚠ Cùng thiết bị điểm danh cho: ${p.sharedWith.join(', ')}` : '',
                       p?.newDevice ? '⚠ Điểm danh từ thiết bị mới' : '',
+                      p?.remotePending.length ? `Điểm danh ngoài chờ duyệt: ${p.remotePending.join(', ')}` : '',
                       def ? def.label : '',
                     ].filter(Boolean).join(' · ')
                     return (
@@ -396,6 +401,9 @@ export default function AttendanceDailyPage() {
                         )}
                         {p && (
                           <span className={cn('pointer-events-none absolute right-0.5 top-0.5 h-1.5 w-1.5 rounded-full', p.valid ? 'bg-green-500' : 'bg-amber-500')} />
+                        )}
+                        {p && p.remotePending.length > 0 && (
+                          <span className="pointer-events-none absolute left-0.5 top-0.5 h-1.5 w-1.5 rounded-full bg-sky-500" />
                         )}
                         {p && (p.sharedWith.length > 0 || p.newDevice) && (
                           <span className={cn(

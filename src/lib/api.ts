@@ -19,6 +19,7 @@ import type {
   AttendanceHoliday,
   AttendanceSite,
   AttendanceSyncConfig,
+  RemoteReason,
   AttendanceDriver,
   AttendanceOffice,
   AttendanceSecurity,
@@ -1970,6 +1971,43 @@ export async function saveAttendanceSite(
 
 export async function deleteAttendanceSite(id: string): Promise<void> {
   const { error } = await supabase.from('attendance_sites').delete().eq('id', id)
+  if (error) throw error
+}
+
+/** Điểm danh ngoài — lưu GPS + lý do, chờ trưởng phòng/admin lương duyệt mới tính công. */
+export async function checkInRemote(
+  kind: 'in' | 'out',
+  pos: { lat: number; lng: number; accuracy: number } | null,
+  device: { id: string; kind: 'mobile' | 'desktop' },
+  reason: RemoteReason,
+  note: string,
+): Promise<AttendanceCheckin> {
+  const { data, error } = await supabase.rpc('attendance_check_in_remote', {
+    p_kind: kind, p_lat: pos?.lat ?? null, p_lng: pos?.lng ?? null, p_accuracy: pos?.accuracy ?? null,
+    p_device_id: device.id, p_device_kind: device.kind, p_reason: reason, p_note: note,
+  })
+  if (error) throw error
+  return data as AttendanceCheckin
+}
+
+export type RemoteCheckinRow = AttendanceCheckin & {
+  employees: { ho_ten: string; department_id: string | null } | null
+}
+
+/** Lượt điểm danh ngoài đang chờ duyệt — RLS tự giới hạn: admin lương xem hết, TP xem phòng mình. */
+export async function listPendingRemoteCheckins(employeeIds?: string[]): Promise<RemoteCheckinRow[]> {
+  let q = supabase.from('attendance_checkins')
+    .select('*, employees(ho_ten, department_id)')
+    .eq('review_status', 'pending')
+    .order('checked_at')
+  if (employeeIds) q = q.in('employee_id', employeeIds.length ? employeeIds : ['00000000-0000-0000-0000-000000000000'])
+  const { data, error } = await q
+  if (error) throw error
+  return (data ?? []) as RemoteCheckinRow[]
+}
+
+export async function decideRemoteCheckin(id: string, approve: boolean): Promise<void> {
+  const { error } = await supabase.rpc('attendance_remote_decide', { p_id: id, p_approve: approve })
   if (error) throw error
 }
 

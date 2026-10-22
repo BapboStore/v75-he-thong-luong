@@ -714,8 +714,16 @@ export interface AttendanceCheckin {
   /** 'shared_device' | 'new_device' (v0.37) */
   flags: string[]
   shared_with: string[]
+  /** v0.38 — điểm danh ngoài (công tác, đi đoàn, đi họp, cho thuê…) chờ TP duyệt */
+  remote: boolean
+  remote_reason: RemoteReason | null
+  remote_note: string | null
+  review_status: 'pending' | 'approved' | 'rejected' | null
+  reviewed_at: string | null
   created_at: string
 }
+
+export type RemoteReason = 'cong_tac' | 'di_doan' | 'di_hop' | 'cho_thue' | 'khac'
 
 export interface AttendanceDailyRow {
   id?: string

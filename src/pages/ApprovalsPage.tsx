@@ -4,6 +4,7 @@
  * Gom mọi mục đang chờ duyệt về một chỗ cho admin_luong / admin_he_thong:
  *  - Bảng lương pending  → link sang /salary
  *  - Chấm công pending (4 khối) → link sang /attendance
+ *  - Điểm danh ngoài chờ duyệt (v0.38) → duyệt ngay tại đây
  * Trang chỉ tổng hợp + điều hướng; thao tác duyệt thực hiện ở trang nghiệp vụ.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react'
@@ -15,6 +16,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { fetchPendingApprovals, listDepartments, type PendingGroup } from '@/lib/api'
+import { RemoteCheckinReview } from '@/components/RemoteCheckinReview'
 import type { Department } from '@/lib/types'
 
 const SOURCE_LABEL: Record<PendingGroup['source'], string> = {
@@ -166,6 +168,7 @@ export default function ApprovalsPage() {
               items={leaveGroups}
               to="/leave"
             />
+            <RemoteCheckinReview />
           </div>
         </>
       )}

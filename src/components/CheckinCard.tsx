@@ -9,14 +9,16 @@
  * thiết bị để gắn cờ điểm danh hộ.
  */
 import { useCallback, useEffect, useState } from 'react'
-import { LogIn, LogOut, Loader2, MapPin } from 'lucide-react'
+import { Briefcase, LogIn, LogOut, Loader2, MapPin } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
+import { Input } from '@/components/ui/input'
+import { Select } from '@/components/ui/select'
 import { useAuth } from '@/contexts/AuthContext'
-import { checkIn, listCheckins, listDailyAttendance } from '@/lib/api'
-import { dayCode } from '@/lib/dailyAttendance'
-import type { AttendanceCheckin } from '@/lib/types'
+import { checkIn, checkInRemote, listCheckins, listDailyAttendance } from '@/lib/api'
+import { REMOTE_REASON_LABEL, dayCode } from '@/lib/dailyAttendance'
+import type { AttendanceCheckin, RemoteReason } from '@/lib/types'
 
 function todayVN(): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date())
@@ -71,6 +73,10 @@ export function CheckinCard() {
   const [code, setCode] = useState<string | null>(null)
   const [busy, setBusy] = useState<'in' | 'out' | null>(null)
   const [msg, setMsg] = useState<{ tone: 'ok' | 'warn' | 'err'; text: string } | null>(null)
+  // Điểm danh ngoài (v0.38): công tác, đi đoàn, đi họp, cho thuê… — chờ TP duyệt
+  const [remoteOpen, setRemoteOpen] = useState(false)
+  const [reason, setReason] = useState<RemoteReason>('cong_tac')
+  const [note, setNote] = useState('')
 
   const load = useCallback(async () => {
     if (!empId) return
@@ -96,6 +102,14 @@ export function CheckinCard() {
       pos = { lat: p.coords.latitude, lng: p.coords.longitude, accuracy: Math.round(p.coords.accuracy) }
     } catch (e) { gpsErr = e instanceof Error ? e : new Error('Không lấy được vị trí GPS.') }
     try {
+      if (remoteOpen) {
+        if (!pos) throw gpsErr ?? new Error('Không lấy được vị trí GPS.')
+        const r = await checkInRemote(kind, pos, device, reason, note)
+        setMsg({ tone: 'ok', text: `Đã gửi điểm danh ngoài (${REMOTE_REASON_LABEL[reason].toLowerCase()}) lúc ${fmtTime(r.checked_at)}. Chờ trưởng phòng duyệt mới tính công.` })
+        setRemoteOpen(false); setNote('')
+        await load()
+        return
+      }
       const r = await checkIn(kind, pos, device)
       const where = r.via === 'ip' ? 'qua mạng cơ quan' : `cách trụ sở ${Math.round(r.distance_m ?? 0)} m`
       setMsg(r.is_valid
@@ -127,15 +141,33 @@ export function CheckinCard() {
               </div>
             </div>
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Button onClick={() => doCheck('in')} disabled={!!busy} variant={hasIn ? 'outline' : 'default'}>
-              {busy === 'in' ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <LogIn className="mr-1.5 h-4 w-4" />} Vào
+              {busy === 'in' ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <LogIn className="mr-1.5 h-4 w-4" />} Vào{remoteOpen ? ' (ngoài)' : ''}
             </Button>
             <Button onClick={() => doCheck('out')} disabled={!!busy} variant={hasIn ? 'default' : 'outline'}>
-              {busy === 'out' ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <LogOut className="mr-1.5 h-4 w-4" />} Ra
+              {busy === 'out' ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <LogOut className="mr-1.5 h-4 w-4" />} Ra{remoteOpen ? ' (ngoài)' : ''}
+            </Button>
+            <Button variant={remoteOpen ? 'secondary' : 'ghost'} onClick={() => { setRemoteOpen(o => !o); setMsg(null) }} disabled={!!busy}>
+              <Briefcase className="mr-1.5 h-4 w-4" /> Điểm danh ngoài
             </Button>
           </div>
         </div>
+        {remoteOpen && (
+          <div className="space-y-2 rounded-md border border-sky-300 bg-sky-50 p-3 text-sm dark:border-sky-800 dark:bg-sky-950/40">
+            <p className="text-xs text-muted-foreground">
+              Dùng khi không ở trụ sở: đi công tác, đi đoàn, đi họp sớm, làm ở chỗ khách (cho thuê)… Hệ thống lưu vị trí GPS;
+              <strong> lượt này chờ trưởng phòng duyệt mới tính công.</strong> Chọn lý do rồi bấm Vào / Ra ở trên.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <Select value={reason} onChange={e => setReason(e.target.value as RemoteReason)} className="w-48" aria-label="Lý do">
+                {Object.entries(REMOTE_REASON_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+              </Select>
+              <Input value={note} onChange={e => setNote(e.target.value)} maxLength={300} className="min-w-[200px] flex-1"
+                placeholder={reason === 'khac' ? 'Ghi rõ lý do (bắt buộc)' : 'Ghi chú: nơi đến, nội dung… (không bắt buộc)'} />
+            </div>
+          </div>
+        )}
         {msg && (
           <div className={
             msg.tone === 'ok' ? 'rounded-md bg-green-50 px-3 py-2 text-sm text-green-800 dark:bg-green-950 dark:text-green-200'
@@ -152,7 +184,13 @@ export function CheckinCard() {
         )}
         {items.length > 0 ? (
           <div className="flex flex-wrap gap-2">
-            {items.map(i => (
+            {items.map(i => i.remote ? (
+              <Badge key={i.id} variant={i.review_status === 'approved' ? 'success' : i.review_status === 'rejected' ? 'destructive' : 'info'}
+                title={[REMOTE_REASON_LABEL[i.remote_reason ?? ''], i.remote_note].filter(Boolean).join(' — ')}>
+                {KIND_LABEL[i.kind]} {fmtTime(i.checked_at)} · ngoài ·{' '}
+                {i.review_status === 'approved' ? 'đã duyệt' : i.review_status === 'rejected' ? 'không duyệt' : 'chờ duyệt'}
+              </Badge>
+            ) : (
               <Badge key={i.id} variant={i.is_valid ? 'success' : 'warning'}
                 title={i.via === 'ip' ? 'Qua mạng cơ quan' : i.distance_m != null ? `Cách trụ sở ${Math.round(i.distance_m)} m` : undefined}>
                 {KIND_LABEL[i.kind]} {fmtTime(i.checked_at)}{i.is_valid ? '' : ' · ngoài phạm vi'}
