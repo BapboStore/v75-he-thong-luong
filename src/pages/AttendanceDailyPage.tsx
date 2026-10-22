@@ -62,6 +62,15 @@ const fmtTime = (iso: string | null) => (iso
 // Đường kẻ lưới đậm hơn mặc định (border token quá nhạt để dò ô theo hàng/cột);
 // vạch dày sau Chủ nhật để tách tuần.
 const GRID = 'border-slate-300 dark:border-slate-600'
+// T7 / CN tô vàng cam (CN đậm hơn) để tách khỏi ngày làm việc; ngày lễ vẫn đỏ.
+const WEEKEND_HEAD: Record<number, string> = {
+  6: 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300',
+  0: 'bg-orange-200 text-orange-900 dark:bg-orange-900/70 dark:text-orange-200',
+}
+const WEEKEND_CELL: Record<number, string> = {
+  6: 'bg-amber-50 dark:bg-amber-950/40',
+  0: 'bg-orange-100 dark:bg-orange-950/50',
+}
 const weekSep = (wd: number) => (wd === 0 ? 'border-r-2 border-r-slate-500 dark:border-r-slate-400' : '')
 const errMsg = (e: unknown, f: string) => (e instanceof Error ? e.message : (e as { message?: string })?.message ?? f)
 
@@ -314,7 +323,10 @@ export default function AttendanceDailyPage() {
           >
             <Eraser className="h-3.5 w-3.5" /> Xoá ô
           </button>
-          <span className="ml-auto flex items-center gap-3 text-[11px] text-muted-foreground">
+          <span className="ml-auto flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
+            <span className="flex items-center gap-1"><span className="h-3 w-3 rounded-sm border bg-amber-100" /> T7</span>
+            <span className="flex items-center gap-1"><span className="h-3 w-3 rounded-sm border bg-orange-200" /> CN</span>
+            <span className="flex items-center gap-1"><span className="h-3 w-3 rounded-sm border bg-red-100" /> Lễ</span>
             <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-green-500" /> có điểm danh hợp lệ</span>
             <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-amber-500" /> điểm danh ngoài phạm vi</span>
             <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-sky-500" /> điểm danh ngoài chờ duyệt</span>
@@ -337,7 +349,7 @@ export default function AttendanceDailyPage() {
                   className={cn(
                     'sticky top-0 z-20 w-10 cursor-pointer border-b-2 border-r px-0.5 py-1 text-center font-medium',
                     GRID, 'border-b-slate-500 dark:border-b-slate-400', weekSep(d.weekday),
-                    d.holiday ? 'bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-300' : d.weekend ? 'bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-300' : 'bg-muted',
+                    d.holiday ? 'bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-300' : d.weekend ? WEEKEND_HEAD[d.weekday] : 'bg-muted',
                   )}
                 >
                   <div>{d.day}</div>
@@ -380,7 +392,7 @@ export default function AttendanceDailyPage() {
                         className={cn(
                           'relative h-9 border-b border-r p-0 text-center group-hover:bg-sky-50 dark:group-hover:bg-sky-950/40',
                           GRID, weekSep(d.weekday),
-                          d.holiday ? 'bg-red-50 dark:bg-red-950/40' : d.weekend ? 'bg-slate-100 dark:bg-slate-800/70' : zebra,
+                          d.holiday ? 'bg-red-50 dark:bg-red-950/40' : d.weekend ? WEEKEND_CELL[d.weekday] : zebra,
                           dirty.has(key) && 'outline outline-1 -outline-offset-1 outline-primary/60',
                         )}
                       >
