@@ -249,12 +249,12 @@ export function loadPdfjs() {
  * dưới-trái nên Y giảm dần khi xuống trang) để gộp lại thành DÒNG thật, rồi
  * sắp các item trong cùng 1 dòng theo X (trái→phải) trước khi nối.
  */
-async function pdfToText(file: File): Promise<string> {
+export async function pdfToText(file: File, pageLimit = 5): Promise<string> {
   const pdfjs = await loadPdfjs()
   const buf = await file.arrayBuffer()
   const doc = await pdfjs.getDocument({ data: buf }).promise
   const pages: string[] = []
-  const maxPages = Math.min(doc.numPages, 5) // hoá đơn 1-2 trang; chặn trần tránh file lạc
+  const maxPages = Math.min(doc.numPages, pageLimit) // hoá đơn 1-2 trang; chặn trần tránh file lạc
   const Y_TOLERANCE = 2 // cùng 1 dòng nếu lệch Y trong khoảng này (đơn vị point PDF)
   for (let p = 1; p <= maxPages; p++) {
     const page = await doc.getPage(p)

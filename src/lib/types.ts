@@ -103,6 +103,8 @@ export interface SalaryConfig {
   he_so_lam_dem: number
   don_gia_km_lai_xe: number
   don_gia_an_trua_ngay: number
+  /** Mức lương NLĐ hợp đồng 235 (LCB = hệ số × mức này); null = dùng lương cơ sở. Migration 029. */
+  muc_luong_hd235?: number | null
   note: string | null
   created_by: string | null
   created_at: string
@@ -614,4 +616,114 @@ export interface MiaBatchTotals {
   tam_ung_da_nhan: number
   so_tien_duoc_linh: number
   so_hoa_don_kem: number
+}
+
+// =============================================================
+// VĂN PHÒNG CÁ NHÂN — VĂN BẢN ĐẾN (v0.33, migration 027)
+// =============================================================
+
+export interface OfficeDocCategory {
+  id: string
+  owner_id: string
+  name: string
+  keywords: string[]
+  color: string
+  sort_order: number
+  created_at: string
+}
+
+export interface OfficeIncomingDoc {
+  id: string
+  owner_id: string
+  category_id: string | null
+  file_name: string
+  original_name: string | null
+  storage_path: string
+  file_type: string | null
+  file_size: number | null
+  uploaded_at: string
+  noi_ban_hanh: string | null
+  so_ky_hieu: string | null
+  ngay_van_ban: string | null
+  trich_yeu: string | null
+  deadline: string | null
+  deadline_note: string | null
+  /** Chỉ có khi nạp riêng (listOfficeDocTexts) — danh sách không kéo cột này. */
+  content_text?: string | null
+  note: string | null
+  is_done: boolean
+  done_at: string | null
+  updated_at: string
+}
+
+/** Văn bản trả lời / kết quả xử lý gắn với văn bản đến (migration 028). */
+export interface OfficeDocReply {
+  id: string
+  doc_id: string
+  owner_id: string
+  file_name: string
+  storage_path: string
+  file_type: string | null
+  file_size: number | null
+  uploaded_at: string
+}
+
+// =============================================================
+// CHẤM CÔNG THEO NGÀY + ĐIỂM DANH GPS (v0.35, migration 030)
+// =============================================================
+
+export interface AttendanceSite {
+  id: string
+  name: string
+  lat: number
+  lng: number
+  radius_m: number
+  is_active: boolean
+  created_at: string
+}
+
+export interface AttendanceHoliday {
+  ngay: string
+  ten: string
+}
+
+export type CheckinKind = 'in' | 'out' | 'form'
+
+export interface AttendanceCheckin {
+  id: string
+  employee_id: string | null
+  ngay: string
+  checked_at: string
+  kind: CheckinKind
+  lat: number | null
+  lng: number | null
+  accuracy_m: number | null
+  site_id: string | null
+  distance_m: number | null
+  is_valid: boolean
+  source: 'app' | 'google_form' | 'import'
+  raw_name: string | null
+  raw_email: string | null
+  raw_unit: string | null
+  created_at: string
+}
+
+export interface AttendanceDailyRow {
+  id?: string
+  employee_id: string
+  department_id: string | null
+  ngay: string
+  ky_hieu: string | null
+  ngoai_gio: number
+  so_km: number
+  ghi_chu?: string | null
+}
+
+export interface AttendanceSyncConfig {
+  id: number
+  spreadsheet_id: string | null
+  sheet_name: string
+  enabled: boolean
+  last_synced_at: string | null
+  last_result: Record<string, unknown> | null
 }

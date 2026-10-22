@@ -11,6 +11,7 @@ import { fetchDashboardKpi, listMySalaryRecords, type DashboardKpi } from '@/lib
 import { ROLE_LABEL, STATUS_LABEL, type SalaryRecord } from '@/lib/types'
 import { formatDateTime, fmtVND, fmtVNDShort } from '@/lib/utils'
 import { Skeleton } from '@/components/ui/skeleton'
+import { CheckinCard } from '@/components/CheckinCard'
 
 const AUTO_REFRESH_MS = 5 * 60 * 1000 // 5 phút
 
@@ -222,6 +223,9 @@ export default function DashboardPage() {
           </Button>
         )}
       </div>
+
+      {/* v0.35 — điểm danh GPS ngay trên trang đầu */}
+      <CheckinCard />
 
       {/* KPI Cards — chỉ admin */}
       {isAdmin && (

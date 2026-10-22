@@ -1,0 +1,34 @@
+# =====================================================================
+# V75 — cấu hình web trên NVMe Hosting Nhân Hòa (cPanel + LiteSpeed), v0.36
+# Tương đương netlify.toml: SPA fallback + header bảo mật + no-cache sw.js
+# =====================================================================
+
+Options -MultiViews -Indexes
+DirectoryIndex index.html
+
+RewriteEngine On
+
+# Bắt buộc HTTPS (điểm danh GPS chỉ chạy trên HTTPS)
+RewriteCond %{HTTPS} !=on
+RewriteCond %{HTTP:X-Forwarded-Proto} !=https
+RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+
+# SPA fallback — mọi route không phải file/thư mục thật trỏ về index.html
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule ^ index.html [L]
+
+<IfModule mod_headers.c>
+  Header always set X-Frame-Options "DENY"
+  Header always set X-Content-Type-Options "nosniff"
+  Header always set Referrer-Policy "strict-origin-when-cross-origin"
+  Header always set Permissions-Policy "camera=(), microphone=(), geolocation=(self)"
+  Header always set Strict-Transport-Security "max-age=63072000; includeSubDomains"
+</IfModule>
+
+# index.html + service worker luôn lấy bản mới sau mỗi lần deploy
+<FilesMatch "^(index\.html|sw\.js|manifest\.json)$">
+  <IfModule mod_headers.c>
+    Header set Cache-Control "no-cache"
+  </IfModule>
+</FilesMatch>

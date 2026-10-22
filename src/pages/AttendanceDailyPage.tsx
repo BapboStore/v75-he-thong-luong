@@ -1,0 +1,408 @@
+/**
+ * /attendance/daily — Chấm công theo ngày (v0.35, migration 030).
+ *
+ * - Lưới NV × ngày (1–31) của 1 phòng/tháng. Chọn ký hiệu ở thanh công cụ rồi
+ *   bấm vào ô (bấm tiêu đề ngày = áp cho cả cột). Chế độ "Giờ ngoài giờ" /
+ *   "Km" để nhập số cho từng ngày.
+ * - Điểm danh hợp lệ trên app (theo tài khoản NV) TỰ ghi "X" vào ô trống
+ *   ngay khi NV bấm Vào/Ra (trigger migration 031) — không cần file Excel.
+ * - "Tự điền": ô trống ← đơn nghỉ đã duyệt → P/Ô/R, ngày lễ → L (và X cho
+ *   điểm danh hợp lệ còn sót). Không ghi đè ô đã nhập tay.
+ * - "Tổng hợp sang bảng công tháng": lưới ngày → attendance_office/security/
+ *   technician/driver (đúng khối) ⇒ bảng lương tính như cũ. Chặn khi bảng
+ *   công tháng đã nộp/chốt.
+ */
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { CalendarRange, Eraser, Loader2, RotateCw, Save, Sigma, Wand2 } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Select } from '@/components/ui/select'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { useAuth } from '@/contexts/AuthContext'
+import {
+  listApprovedLeavesInRange, listAttendanceDriver, listAttendanceOffice, listAttendanceSecurity,
+  listAttendanceTechnician, listCheckins, listDailyAttendance, listDepartments, listEmployees,
+  listHolidays, refreshDriverMatch, saveDailyAttendance, upsertAttendanceBatch,
+} from '@/lib/api'
+import {
+  MONTHLY_FIELDS, autofillSuggestions, codesForKhoi, dayCode, groupCheckins, monthDays,
+  summarizeDaily, weekdayLabel, type DayPresence,
+} from '@/lib/dailyAttendance'
+import type { Khoi } from '@/lib/payroll'
+import type { AttendanceDailyRow, Department, EmployeeFull } from '@/lib/types'
+import { cn } from '@/lib/utils'
+
+type Mode = 'code' | 'ngoai_gio' | 'so_km'
+interface Cell { ky_hieu: string | null; ngoai_gio: number; so_km: number }
+
+const KHOI_LABEL: Record<Khoi, string> = {
+  office: 'Hành chính', security: 'Bảo vệ', technician: 'Kỹ thuật', driver: 'Lái xe',
+}
+const FIELD_SHORT: Record<string, string> = {
+  cong_tg: 'Công', cong_t7cn: 'T7CN', ngoai_gio: 'NG (h)', cong_vd: 'VĐ', le_tet_hoc_phep: 'Phép/Lễ',
+  le_tet_di_lam: 'Lễ ĐL', cong_ngay: 'Ca ngày', cong_dem: 'Ca đêm', s600: 'S600', xe_4_7: '4–7',
+  xe_16_29: '16–29', cong_mia: 'Mia', nhan_cong: 'NC', cong_cho: 'Chờ', so_km: 'Km',
+}
+const TABLE_OF: Record<Khoi, 'attendance_office' | 'attendance_security' | 'attendance_technician' | 'attendance_driver'> = {
+  office: 'attendance_office', security: 'attendance_security', technician: 'attendance_technician', driver: 'attendance_driver',
+}
+
+function thisMonth(): string {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+}
+function todayVN(): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date())
+}
+const fmtTime = (iso: string | null) => (iso
+  ? new Date(iso).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Ho_Chi_Minh' })
+  : '')
+const errMsg = (e: unknown, f: string) => (e instanceof Error ? e.message : (e as { message?: string })?.message ?? f)
+
+export default function AttendanceDailyPage() {
+  const { profile } = useAuth()
+  const role = profile?.user.role ?? 'user'
+  const lockedDept = role === 'truong_phong' ? profile?.user.department_id ?? null : null
+
+  const [departments, setDepartments] = useState<Department[]>([])
+  const [employees, setEmployees] = useState<EmployeeFull[]>([])
+  const [deptId, setDeptId] = useState('')
+  const [monthYear, setMonthYear] = useState(thisMonth())
+  const [khoi, setKhoi] = useState<Khoi>('office')
+  const [cells, setCells] = useState<Map<string, Cell>>(new Map())
+  const [dirty, setDirty] = useState<Set<string>>(new Set())
+  const [holidays, setHolidays] = useState<Map<string, string>>(new Map())
+  const [presence, setPresence] = useState<Map<string, DayPresence>>(new Map())
+  const [leaves, setLeaves] = useState<Awaited<ReturnType<typeof listApprovedLeavesInRange>>>([])
+  const [mode, setMode] = useState<Mode>('code')
+  const [brush, setBrush] = useState<string | null>('X')
+  const [loading, setLoading] = useState(false)
+  const [busy, setBusy] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [info, setInfo] = useState<string | null>(null)
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const [d, e] = await Promise.all([listDepartments(), listEmployees({ status: 'dang_lam_viec' })])
+        setDepartments(d); setEmployees(e)
+        setDeptId(lockedDept ?? d[0]?.id ?? '')
+      } catch (err) {
+        setError(errMsg(err, 'Không tải được danh mục.'))
+      }
+    })()
+  }, [lockedDept])
+
+  // Khối theo loại lương của phòng (bảo vệ/kỹ thuật cho chọn)
+  useEffect(() => {
+    const d = departments.find(x => x.id === deptId)
+    if (!d) return
+    if (d.salary_type === 'hanh_chinh') setKhoi('office')
+    else if (d.salary_type === 'lai_xe') setKhoi('driver')
+    else setKhoi(/BV|BAO/i.test(d.code) ? 'security' : 'technician')
+  }, [deptId, departments])
+
+  const dept = departments.find(d => d.id === deptId)
+  const emps = useMemo(
+    () => employees.filter(e => e.department_id === deptId).sort((a, b) => a.ho_ten.localeCompare(b.ho_ten, 'vi')),
+    [employees, deptId],
+  )
+  const days = useMemo(() => monthDays(monthYear, holidays), [monthYear, holidays])
+  const from = `${monthYear}-01`
+  const to = days.length ? days[days.length - 1].iso : from
+
+  const load = useCallback(async () => {
+    if (!deptId || emps.length === 0) { setCells(new Map()); return }
+    setLoading(true); setError(null)
+    try {
+      const ids = emps.map(e => e.id)
+      const [rows, hol, chk, lv] = await Promise.all([
+        listDailyAttendance(ids, from, to),
+        listHolidays(from, to),
+        listCheckins(from, to, ids),
+        listApprovedLeavesInRange(ids, from, to),
+      ])
+      const m = new Map<string, Cell>()
+      for (const r of rows) m.set(`${r.employee_id}|${r.ngay}`, { ky_hieu: r.ky_hieu, ngoai_gio: Number(r.ngoai_gio) || 0, so_km: Number(r.so_km) || 0 })
+      setCells(m); setDirty(new Set())
+      setHolidays(new Map(hol.map(h => [h.ngay, h.ten])))
+      setPresence(groupCheckins(chk))
+      setLeaves(lv)
+    } catch (e) {
+      setError(errMsg(e, 'Không tải được bảng công ngày.'))
+    } finally {
+      setLoading(false)
+    }
+  }, [deptId, emps, from, to])
+
+  useEffect(() => { load() }, [load])
+
+  const setCell = (key: string, patch: Partial<Cell>) => {
+    setCells(prev => {
+      const next = new Map(prev)
+      const cur = next.get(key) ?? { ky_hieu: null, ngoai_gio: 0, so_km: 0 }
+      next.set(key, { ...cur, ...patch })
+      return next
+    })
+    setDirty(prev => new Set(prev).add(key))
+  }
+
+  const paint = (key: string) => setCell(key, { ky_hieu: brush })
+  const paintColumn = (iso: string) => { for (const e of emps) paint(`${e.id}|${iso}`) }
+
+  const autofill = () => {
+    const existing = new Map([...cells].map(([k, v]) => [k, v.ky_hieu]))
+    const sug = autofillSuggestions({ employeeIds: emps.map(e => e.id), days, existing, presence, leaves, today: todayVN() })
+    for (const [k, code] of sug) setCell(k, { ky_hieu: code })
+    setInfo(sug.size ? `Đã tự điền ${sug.size} ô từ nghỉ phép / ngày lễ / điểm danh — kiểm tra rồi bấm Lưu.` : 'Không có ô trống nào cần tự điền.')
+  }
+
+  const save = async (): Promise<boolean> => {
+    if (dirty.size === 0) return true
+    setBusy('save'); setError(null)
+    try {
+      const rows: AttendanceDailyRow[] = [...dirty].map(k => {
+        const [employee_id, ngay] = k.split('|')
+        const c = cells.get(k)!
+        return { employee_id, department_id: deptId, ngay, ky_hieu: c.ky_hieu, ngoai_gio: c.ngoai_gio, so_km: c.so_km }
+      })
+      await saveDailyAttendance(rows)
+      setDirty(new Set())
+      setInfo(`Đã lưu ${rows.length} ô công.`)
+      return true
+    } catch (e) {
+      setError(errMsg(e, 'Lưu thất bại.'))
+      return false
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const summaries = useMemo(() => {
+    const out = new Map<string, Record<string, number>>()
+    for (const e of emps) {
+      const list = days.map(d => {
+        const c = cells.get(`${e.id}|${d.iso}`)
+        return { ngay: d.iso, ky_hieu: c?.ky_hieu ?? null, ngoai_gio: c?.ngoai_gio ?? 0, so_km: c?.so_km ?? 0 }
+      })
+      out.set(e.id, summarizeDaily(khoi, list, holidays))
+    }
+    return out
+  }, [emps, days, cells, khoi, holidays])
+
+  /** Ghi tổng hợp sang bảng công tháng của khối (giữ trạng thái nháp). */
+  const pushMonthly = async () => {
+    if (!(await save())) return
+    setBusy('push'); setError(null); setInfo(null)
+    try {
+      const driverSource = role === 'truong_phong' ? 'truong_phong' : 'admin_luong'
+      const existing: { employee_id: string; status: string; source?: string; id?: string }[] =
+        khoi === 'office' ? await listAttendanceOffice(deptId, monthYear)
+          : khoi === 'security' ? await listAttendanceSecurity(deptId, monthYear)
+            : khoi === 'technician' ? await listAttendanceTechnician(deptId, monthYear)
+              : (await listAttendanceDriver(deptId, monthYear)).filter(r => r.source === driverSource)
+      const blocked = existing.filter(r => r.status !== 'draft')
+      if (blocked.length) {
+        setError(`Bảng công tháng ${monthYear} của phòng đã ở trạng thái Chờ duyệt/Đã chốt (${blocked.length} NV) — mở chốt ở trang Tổng hợp công trước khi ghi đè.`)
+        return
+      }
+      const rows = emps.map(e => ({
+        employee_id: e.id, department_id: deptId, month_year: monthYear, status: 'draft' as const,
+        ...(khoi === 'driver' ? { source: driverSource } : {}),
+        ...summaries.get(e.id),
+      }))
+      await upsertAttendanceBatch(TABLE_OF[khoi], rows, khoi === 'driver' ? 'employee_id,month_year,source' : 'employee_id,month_year')
+      let extra = ''
+      if (khoi === 'driver') {
+        const r = await refreshDriverMatch(deptId, monthYear)
+        extra = ` Đối chiếu 2 nguồn: khớp ${r.matched}, lệch ${r.mismatched}.`
+      }
+      setInfo(`Đã tổng hợp ${rows.length} NV sang bảng công tháng ${monthYear} (khối ${KHOI_LABEL[khoi]}${khoi === 'driver' ? `, nguồn ${driverSource === 'truong_phong' ? 'trưởng phòng' : 'quản trị lương'}` : ''}).${extra} Mở "Tổng hợp công" để nộp/chốt.`)
+    } catch (e) {
+      setError(errMsg(e, 'Tổng hợp thất bại.'))
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const codes = codesForKhoi(khoi)
+  const sumFields = MONTHLY_FIELDS[khoi]
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold flex items-center gap-2">
+            <CalendarRange className="h-6 w-6 text-primary" /> Chấm công theo ngày
+          </h1>
+          <p className="text-sm text-muted-foreground">
+            Nhân viên điểm danh hợp lệ trên app được tự chấm "X". Sửa/bổ sung: chọn ký hiệu rồi bấm vào ô (bấm tiêu đề ngày để áp cả cột). Chấm xong bấm "Tổng hợp" để chuyển sang bảng công tháng tính lương.
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" size="sm" onClick={load} disabled={loading}>
+            <RotateCw className={cn('mr-1.5 h-4 w-4', loading && 'animate-spin')} /> Tải lại
+          </Button>
+          <Button variant="outline" size="sm" onClick={autofill} disabled={loading || !!busy}>
+            <Wand2 className="mr-1.5 h-4 w-4" /> Tự điền nghỉ phép / lễ
+          </Button>
+          <Button variant="outline" size="sm" onClick={save} disabled={!!busy || dirty.size === 0}>
+            {busy === 'save' ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Save className="mr-1.5 h-4 w-4" />}
+            Lưu{dirty.size ? ` (${dirty.size})` : ''}
+          </Button>
+          <Button size="sm" onClick={pushMonthly} disabled={!!busy || emps.length === 0}>
+            {busy === 'push' ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Sigma className="mr-1.5 h-4 w-4" />}
+            Tổng hợp sang bảng công tháng
+          </Button>
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-end gap-3">
+        <div className="space-y-1">
+          <Label htmlFor="dd_dept">Phòng / đội</Label>
+          <Select id="dd_dept" value={deptId} onChange={e => setDeptId(e.target.value)} disabled={!!lockedDept} className="w-64">
+            {departments.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
+          </Select>
+        </div>
+        <div className="space-y-1">
+          <Label htmlFor="dd_month">Tháng</Label>
+          <Input id="dd_month" type="month" value={monthYear} onChange={e => setMonthYear(e.target.value)} className="w-40" />
+        </div>
+        {dept?.salary_type === 'bao_ve_ky_thuat' && (
+          <div className="space-y-1">
+            <Label htmlFor="dd_khoi">Khối</Label>
+            <Select id="dd_khoi" value={khoi} onChange={e => setKhoi(e.target.value as Khoi)} className="w-36">
+              <option value="security">Bảo vệ</option>
+              <option value="technician">Kỹ thuật</option>
+            </Select>
+          </div>
+        )}
+        <div className="space-y-1">
+          <Label htmlFor="dd_mode">Nhập</Label>
+          <Select id="dd_mode" value={mode} onChange={e => setMode(e.target.value as Mode)} className="w-44">
+            <option value="code">Ký hiệu công</option>
+            <option value="ngoai_gio">Giờ ngoài giờ</option>
+            {khoi === 'driver' && <option value="so_km">Số km</option>}
+          </Select>
+        </div>
+      </div>
+
+      {error && <Alert variant="destructive"><AlertTitle>Lỗi</AlertTitle><AlertDescription>{error}</AlertDescription></Alert>}
+      {info && <Alert variant="success"><AlertDescription>{info}</AlertDescription></Alert>}
+
+      {mode === 'code' && (
+        <div className="flex flex-wrap items-center gap-1.5 rounded-md border bg-card p-2">
+          {codes.map(c => (
+            <button
+              key={c.code} type="button" onClick={() => setBrush(c.code)} title={c.label}
+              className={cn('rounded px-2 py-1 text-xs font-semibold ring-offset-1', c.tone, brush === c.code && 'ring-2 ring-primary')}
+            >
+              {c.code} <span className="font-normal opacity-80">{c.label}</span>
+            </button>
+          ))}
+          <button
+            type="button" onClick={() => setBrush(null)}
+            className={cn('inline-flex items-center gap-1 rounded border px-2 py-1 text-xs', brush === null && 'ring-2 ring-primary')}
+          >
+            <Eraser className="h-3.5 w-3.5" /> Xoá ô
+          </button>
+          <span className="ml-auto flex items-center gap-3 text-[11px] text-muted-foreground">
+            <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-green-500" /> có điểm danh hợp lệ</span>
+            <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-amber-500" /> điểm danh ngoài phạm vi</span>
+          </span>
+        </div>
+      )}
+
+      <div className="overflow-x-auto rounded-md border">
+        <table className="w-max min-w-full border-collapse text-xs">
+          <thead>
+            <tr className="bg-muted/60">
+              <th className="sticky left-0 z-10 min-w-[170px] border-b border-r bg-muted px-2 py-1.5 text-left font-semibold">Họ tên</th>
+              {days.map(d => (
+                <th
+                  key={d.iso}
+                  onClick={() => mode === 'code' && paintColumn(d.iso)}
+                  title={d.holiday ? `${d.holiday} — bấm để áp ký hiệu cho cả cột` : 'Bấm để áp ký hiệu cho cả cột'}
+                  className={cn(
+                    'w-9 cursor-pointer border-b border-r px-0.5 py-1 text-center font-medium',
+                    d.holiday ? 'bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-300' : d.weekend && 'bg-muted text-muted-foreground',
+                  )}
+                >
+                  <div>{d.day}</div>
+                  <div className="text-[10px] font-normal">{weekdayLabel(d.weekday)}</div>
+                </th>
+              ))}
+              {sumFields.map(f => (
+                <th key={f} className="border-b border-r bg-primary/5 px-1.5 py-1 text-center font-semibold whitespace-nowrap">{FIELD_SHORT[f] ?? f}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {emps.length === 0 && (
+              <tr><td colSpan={days.length + sumFields.length + 1} className="p-6 text-center text-muted-foreground">Phòng chưa có nhân viên đang làm việc.</td></tr>
+            )}
+            {emps.map(e => {
+              const sum = summaries.get(e.id) ?? {}
+              return (
+                <tr key={e.id} className="hover:bg-accent/30">
+                  <td className="sticky left-0 z-10 border-b border-r bg-background px-2 py-1 font-medium whitespace-nowrap">{e.ho_ten}</td>
+                  {days.map(d => {
+                    const key = `${e.id}|${d.iso}`
+                    const c = cells.get(key)
+                    const p = presence.get(key)
+                    const def = dayCode(c?.ky_hieu)
+                    const tip = [
+                      d.holiday ? `Lễ: ${d.holiday}` : '',
+                      p ? `Điểm danh: ${fmtTime(p.first)}${p.last && p.last !== p.first ? ` → ${fmtTime(p.last)}` : ''}${p.valid ? '' : ' (ngoài phạm vi)'}` : '',
+                      def ? def.label : '',
+                    ].filter(Boolean).join(' · ')
+                    return (
+                      <td
+                        key={d.iso} title={tip || undefined}
+                        className={cn(
+                          'relative h-8 border-b border-r p-0 text-center',
+                          d.holiday ? 'bg-red-50 dark:bg-red-950/40' : d.weekend && 'bg-muted/50',
+                          dirty.has(key) && 'outline outline-1 -outline-offset-1 outline-primary/60',
+                        )}
+                      >
+                        {mode === 'code' ? (
+                          <button
+                            type="button" onClick={() => paint(key)}
+                            className={cn('h-full w-full font-semibold', def?.tone)}
+                          >
+                            {c?.ky_hieu ?? ''}
+                          </button>
+                        ) : (
+                          <input
+                            type="number" min={0} step={mode === 'ngoai_gio' ? 0.5 : 1}
+                            value={(mode === 'ngoai_gio' ? c?.ngoai_gio : c?.so_km) || ''}
+                            onChange={ev => setCell(key, { [mode]: Number(ev.target.value) || 0 } as Partial<Cell>)}
+                            className="h-full w-full bg-transparent text-center outline-none [appearance:textfield] focus:bg-primary/10"
+                          />
+                        )}
+                        {p && (
+                          <span className={cn('pointer-events-none absolute right-0.5 top-0.5 h-1.5 w-1.5 rounded-full', p.valid ? 'bg-green-500' : 'bg-amber-500')} />
+                        )}
+                      </td>
+                    )
+                  })}
+                  {sumFields.map(f => (
+                    <td key={f} className="border-b border-r bg-primary/5 px-1.5 text-center font-mono tabular-nums">
+                      {sum[f] ? sum[f] : <span className="text-muted-foreground">·</span>}
+                    </td>
+                  ))}
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
+
+      <p className="text-xs text-muted-foreground">
+        Quy tắc tổng hợp: ký hiệu đi làm vào <strong>Thứ 7/CN</strong> tính "T7CN", vào <strong>ngày lễ</strong> tính "Lễ đi làm";
+        P/L/H/R tính "Phép/Lễ" (hưởng lương); Ô/TS/KL/V không tính lương. Ngày lễ do quản trị khai báo ở Cài đặt → Điểm danh & ngày lễ.
+      </p>
+    </div>
+  )
+}

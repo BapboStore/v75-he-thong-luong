@@ -1,89 +1,16 @@
 import { useEffect, useMemo, useState } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
-import {
-  BarChart3, Banknote, Building2, CalendarCheck, CalendarDays, ChevronDown, ClipboardCheck,
-  FileText, History, Inbox, LayoutDashboard, LineChart, MessagesSquare, Newspaper,
-  Settings, ShieldAlert, TrendingUp, UserCircle2, Users, Wallet,
-} from 'lucide-react'
+import { ChevronDown } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 import { fetchUnreadCounts } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import { ORG } from '@/lib/org'
-import { ROLE_LABEL, type UserRole } from '@/lib/types'
+import { ROLE_LABEL } from '@/lib/types'
+import { GROUPS, TOP_ITEMS, canSeePage } from '@/lib/navigation'
+import { usePageAccess } from '@/contexts/PageAccessContext'
 
 /** Chu kỳ làm mới badge tin nhắn chưa đọc trên menu Trao đổi. */
 const UNREAD_REFRESH_MS = 60_000
-
-const ALL_ROLES: UserRole[] = ['user', 'truong_phong', 'admin_luong', 'admin_he_thong']
-
-interface MenuItem {
-  to: string
-  label: string
-  icon: React.ComponentType<{ className?: string }>
-  roles: UserRole[]
-}
-
-interface MenuGroup {
-  key: string
-  label: string
-  icon: React.ComponentType<{ className?: string }>
-  items: MenuItem[]
-}
-
-/** Mục cấp cao — luôn hiển thị trực tiếp. */
-const TOP_ITEMS: MenuItem[] = [
-  { to: '/',     label: 'Dashboard', icon: LayoutDashboard, roles: ALL_ROLES },
-  { to: '/news', label: 'Bản tin',   icon: Newspaper,       roles: ALL_ROLES },
-  { to: '/chat', label: 'Trao đổi',  icon: MessagesSquare,  roles: ALL_ROLES },
-]
-
-/** Nhóm gập/mở — v0.22: gom menu dài thành 4 nhóm cho gọn. */
-const GROUPS: MenuGroup[] = [
-  {
-    key: 'personal',
-    label: 'Cá nhân',
-    icon: UserCircle2,
-    items: [
-      { to: '/income',        label: 'Thu nhập của tôi',    icon: LineChart,     roles: ALL_ROLES },
-      { to: '/payslip',       label: 'Phiếu lương của tôi', icon: Wallet,        roles: ALL_ROLES },
-      { to: '/my-attendance', label: 'Chấm công của tôi',   icon: CalendarCheck, roles: ALL_ROLES },
-      { to: '/leave',         label: 'Nghỉ phép',           icon: CalendarDays,  roles: ALL_ROLES },
-      { to: '/mia-payment',   label: 'Thanh toán Mia',      icon: Banknote,      roles: ALL_ROLES },
-    ],
-  },
-  {
-    key: 'salary',
-    label: 'Tiền lương',
-    icon: BarChart3,
-    items: [
-      { to: '/attendance', label: 'Chấm công',           icon: ClipboardCheck, roles: ['truong_phong','admin_luong','admin_he_thong'] },
-      { to: '/salary',     label: 'Bảng lương',          icon: BarChart3,      roles: ['truong_phong','admin_luong','admin_he_thong'] },
-      { to: '/approvals',  label: 'Chờ duyệt',           icon: Inbox,          roles: ['admin_luong','admin_he_thong'] },
-      { to: '/promotions', label: 'Nâng bậc TNVK',       icon: TrendingUp,     roles: ['admin_luong','admin_he_thong'] },
-      { to: '/reports',    label: 'Báo cáo / Xuất file', icon: FileText,       roles: ['admin_luong','admin_he_thong'] },
-    ],
-  },
-  {
-    key: 'org',
-    label: 'Tổ chức',
-    icon: Building2,
-    items: [
-      { to: '/employees',   label: 'Nhân viên', icon: Users,     roles: ['admin_luong','admin_he_thong'] },
-      { to: '/departments', label: 'Phòng ban', icon: Building2, roles: ['admin_luong','admin_he_thong'] },
-    ],
-  },
-  {
-    key: 'settings',
-    label: 'Cài đặt',
-    icon: Settings,
-    items: [
-      { to: '/users',    label: 'Tài khoản & Phân quyền', icon: Users,       roles: ['admin_he_thong'] },
-      { to: '/security', label: 'An ninh tài khoản',      icon: ShieldAlert, roles: ['admin_he_thong'] },
-      { to: '/logs',     label: 'Nhật ký hoạt động',      icon: History,     roles: ['admin_he_thong'] },
-      { to: '/config',   label: 'Cấu hình hệ thống',      icon: Settings,    roles: ['admin_he_thong'] },
-    ],
-  },
-]
 
 const OPEN_GROUPS_KEY = 'v75-sidebar-open-groups'
 
@@ -107,12 +34,15 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
   const [chatUnread, setChatUnread] = useState(0)
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(readOpenGroups)
 
-  const topVisible = TOP_ITEMS.filter(m => m.roles.includes(role))
+  const { access, ready } = usePageAccess()
+  const userId = profile?.user.id
+  const topVisible = TOP_ITEMS.filter(m => canSeePage(m, role, userId, access))
+  // Chưa tải xong phân quyền trang → chưa hiện nhóm (tránh lộ trang đang khoá)
   const groupsVisible = useMemo(
-    () => GROUPS
-      .map(g => ({ ...g, items: g.items.filter(i => i.roles.includes(role)) }))
+    () => (ready ? GROUPS : [])
+      .map(g => ({ ...g, items: g.items.filter(i => canSeePage(i, role, userId, access)) }))
       .filter(g => g.items.length > 0),
-    [role],
+    [role, userId, access, ready],
   )
 
   /** Nhóm chứa route đang mở — luôn được bung để người dùng không "mất" mình. */

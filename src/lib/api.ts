@@ -14,6 +14,11 @@ import { supabase, withTimeout } from '@/lib/supabase'
 import type {
   ActivityLog,
   AppUser,
+  AttendanceCheckin,
+  AttendanceDailyRow,
+  AttendanceHoliday,
+  AttendanceSite,
+  AttendanceSyncConfig,
   AttendanceDriver,
   AttendanceOffice,
   AttendanceSecurity,
@@ -37,6 +42,9 @@ import type {
   MiaTollItem,
   NewsPost,
   NoteAck,
+  OfficeDocCategory,
+  OfficeDocReply,
+  OfficeIncomingDoc,
   PinnedNote,
   ReactionEmoji,
   SalaryConfig,
@@ -219,6 +227,29 @@ export async function listSalaryGrades(): Promise<SalaryGrade[]> {
   if (error) throw error
   _gradesCache = (data ?? []) as SalaryGrade[]
   return _gradesCache
+}
+
+/** v0.32.0 — Thêm/sửa các bậc của một ngạch (admin_he_thong; RLS grades_admin_write).
+ *  Upsert theo (ngach_code, bac). Audit do trigger ghi. */
+export async function upsertSalaryGrades(rows: Omit<SalaryGrade, 'id'>[]): Promise<void> {
+  const { error } = await supabase
+    .from('salary_grades')
+    .upsert(rows, { onConflict: 'ngach_code,bac' })
+  if (error) throw error
+  _gradesCache = null
+}
+
+/** v0.32.0 — Xoá các bậc theo id. FK employees(ngach_code, bac) chặn nếu đang có NV dùng. */
+export async function deleteSalaryGrades(ids: string[]): Promise<void> {
+  if (ids.length === 0) return
+  const { error } = await supabase.from('salary_grades').delete().in('id', ids)
+  _gradesCache = null
+  if (error) {
+    if (error.code === '23503') {
+      throw new Error('Không xoá được: đang có nhân viên hoặc bảng lương gắn với ngạch/bậc này.')
+    }
+    throw error
+  }
 }
 
 export async function listSalaryConfigs(): Promise<SalaryConfig[]> {
@@ -1745,4 +1776,356 @@ export async function deleteMiaInvoiceFile(id: string, storage_path: string): Pr
   const { error: delErr } = await supabase.from('mia_invoice_files').delete().eq('id', id)
   if (delErr) throw delErr
   await supabase.storage.from(MIA_INVOICE_BUCKET).remove([storage_path]).catch(() => { /* không chặn nếu storage đã dọn trước */ })
+}
+
+// =============================================================
+// VĂN PHÒNG CÁ NHÂN — VĂN BẢN ĐẾN (v0.33, migration 027)
+// RLS: chỉ chủ sở hữu (owner_id = auth.uid()) — kể cả admin không xem được.
+// =============================================================
+
+const OFFICE_DOCS_BUCKET = 'office-docs'
+export const OFFICE_DOC_MAX_BYTES = 20 * 1024 * 1024
+
+export type OfficeCategoryInput = Pick<OfficeDocCategory, 'name' | 'keywords' | 'color' | 'sort_order'>
+export type OfficeDocInput = Partial<Pick<OfficeIncomingDoc,
+  'category_id' | 'file_name' | 'noi_ban_hanh' | 'so_ky_hieu' | 'ngay_van_ban' | 'trich_yeu' |
+  'deadline' | 'deadline_note' | 'note' | 'is_done' | 'content_text'>>
+
+export async function listOfficeCategories(): Promise<OfficeDocCategory[]> {
+  const { data, error } = await supabase
+    .from('office_doc_categories')
+    .select('*')
+    .order('sort_order', { ascending: true })
+    .order('created_at', { ascending: true })
+  if (error) throw error
+  return (data ?? []) as OfficeDocCategory[]
+}
+
+export async function createOfficeCategories(rows: OfficeCategoryInput[]): Promise<OfficeDocCategory[]> {
+  const { data, error } = await supabase.from('office_doc_categories').insert(rows).select()
+  if (error) throw error
+  return (data ?? []) as OfficeDocCategory[]
+}
+
+export async function updateOfficeCategory(id: string, patch: Partial<OfficeCategoryInput>): Promise<void> {
+  const { error } = await supabase.from('office_doc_categories').update(patch).eq('id', id)
+  if (error) throw error
+}
+
+/** Xoá đầu mục — văn bản thuộc đầu mục chuyển về "Chưa phân loại" (FK on delete set null). */
+export async function deleteOfficeCategory(id: string): Promise<void> {
+  const { error } = await supabase.from('office_doc_categories').delete().eq('id', id)
+  if (error) throw error
+}
+
+/** Danh sách không kéo content_text (tới 60k ký tự/văn bản) — chỉ nạp khi phân loại lại. */
+const OFFICE_DOC_LIST_COLUMNS = 'id, owner_id, category_id, file_name, original_name, storage_path, file_type, file_size, uploaded_at, noi_ban_hanh, so_ky_hieu, ngay_van_ban, trich_yeu, deadline, deadline_note, note, is_done, done_at, updated_at'
+
+export async function listOfficeIncomingDocs(): Promise<OfficeIncomingDoc[]> {
+  const { data, error } = await withTimeout(
+    supabase
+      .from('office_incoming_docs')
+      .select(OFFICE_DOC_LIST_COLUMNS)
+      .order('uploaded_at', { ascending: false }),
+  )
+  if (error) throw error
+  return (data ?? []) as OfficeIncomingDoc[]
+}
+
+/** Tải file lên bucket riêng (<uid>/<uuid>.<ext>) rồi ghi bản ghi văn bản đến. */
+export async function createOfficeIncomingDoc(
+  owner_id: string,
+  file: File,
+  fields: OfficeDocInput & { file_name: string },
+): Promise<OfficeIncomingDoc> {
+  if (file.size > OFFICE_DOC_MAX_BYTES) {
+    throw new Error(`File "${file.name}" vượt quá 20MB (${(file.size / 1024 / 1024).toFixed(1)}MB).`)
+  }
+  const dot = file.name.lastIndexOf('.')
+  const ext = dot > 0 ? file.name.slice(dot + 1).toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 8) : ''
+  const path = `${owner_id}/${crypto.randomUUID()}${ext ? '.' + ext : ''}`
+  const { error: upErr } = await supabase.storage
+    .from(OFFICE_DOCS_BUCKET)
+    .upload(path, file, { contentType: file.type || 'application/octet-stream', upsert: false })
+  if (upErr) throw upErr
+  const { data, error } = await supabase
+    .from('office_incoming_docs')
+    .insert({
+      ...fields,
+      original_name: file.name,
+      storage_path: path,
+      file_type: file.type || null,
+      file_size: file.size,
+    })
+    .select(OFFICE_DOC_LIST_COLUMNS)
+    .single()
+  if (error) {
+    await supabase.storage.from(OFFICE_DOCS_BUCKET).remove([path]).catch(() => { /* dọn file mồ côi */ })
+    throw error
+  }
+  return data as OfficeIncomingDoc
+}
+
+/** Nội dung text đã trích của các văn bản (để phân loại lại theo từ khoá mới). */
+export async function listOfficeDocTexts(ids: string[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>()
+  if (ids.length === 0) return out
+  const { data, error } = await supabase.from('office_incoming_docs').select('id, content_text').in('id', ids)
+  if (error) throw error
+  for (const r of (data ?? []) as { id: string; content_text: string | null }[]) out.set(r.id, r.content_text ?? '')
+  return out
+}
+
+export async function updateOfficeIncomingDoc(id: string, patch: OfficeDocInput): Promise<OfficeIncomingDoc> {
+  const { data, error } = await supabase.from('office_incoming_docs').update(patch).eq('id', id).select(OFFICE_DOC_LIST_COLUMNS).single()
+  if (error) throw error
+  return data as OfficeIncomingDoc
+}
+
+/** Xoá nhiều văn bản (bản ghi + file gốc + file văn bản trả lời). */
+export async function deleteOfficeIncomingDocs(docs: Pick<OfficeIncomingDoc, 'id' | 'storage_path'>[]): Promise<void> {
+  if (docs.length === 0) return
+  const ids = docs.map(d => d.id)
+  // File văn bản trả lời: bản ghi tự xoá theo FK cascade, file storage phải dọn tay
+  const { data: replies } = await supabase.from('office_doc_replies').select('storage_path').in('doc_id', ids)
+  const { error } = await supabase.from('office_incoming_docs').delete().in('id', ids)
+  if (error) throw error
+  const paths = [...docs.map(d => d.storage_path), ...((replies ?? []) as { storage_path: string }[]).map(r => r.storage_path)]
+  await supabase.storage.from(OFFICE_DOCS_BUCKET).remove(paths)
+    .catch(() => { /* không chặn nếu storage đã dọn trước */ })
+}
+
+/** URL xem/tải (signed 1 giờ). `downloadAs` → trình duyệt tải về với tên file theo văn bản. */
+export async function getOfficeDocUrl(path: string, downloadAs?: string): Promise<string> {
+  const { data, error } = await supabase.storage
+    .from(OFFICE_DOCS_BUCKET)
+    .createSignedUrl(path, 3600, downloadAs ? { download: downloadAs } : undefined)
+  if (error) throw error
+  return data.signedUrl
+}
+
+// ── Văn bản trả lời / kết quả xử lý (migration 028) ──
+
+export async function listOfficeDocReplies(): Promise<OfficeDocReply[]> {
+  const { data, error } = await supabase
+    .from('office_doc_replies')
+    .select('*')
+    .order('uploaded_at', { ascending: true })
+  if (error) throw error
+  return (data ?? []) as OfficeDocReply[]
+}
+
+/** Tải văn bản trả lời lên (<uid>/replies/<uuid>.<ext>) và gắn vào văn bản đến. */
+export async function uploadOfficeDocReply(owner_id: string, doc_id: string, file: File): Promise<OfficeDocReply> {
+  if (file.size > OFFICE_DOC_MAX_BYTES) {
+    throw new Error(`File "${file.name}" vượt quá 20MB (${(file.size / 1024 / 1024).toFixed(1)}MB).`)
+  }
+  const dot = file.name.lastIndexOf('.')
+  const ext = dot > 0 ? file.name.slice(dot + 1).toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 8) : ''
+  const path = `${owner_id}/replies/${crypto.randomUUID()}${ext ? '.' + ext : ''}`
+  const { error: upErr } = await supabase.storage
+    .from(OFFICE_DOCS_BUCKET)
+    .upload(path, file, { contentType: file.type || 'application/octet-stream', upsert: false })
+  if (upErr) throw upErr
+  const { data, error } = await supabase
+    .from('office_doc_replies')
+    .insert({ doc_id, file_name: file.name, storage_path: path, file_type: file.type || null, file_size: file.size })
+    .select()
+    .single()
+  if (error) {
+    await supabase.storage.from(OFFICE_DOCS_BUCKET).remove([path]).catch(() => { /* dọn file mồ côi */ })
+    throw error
+  }
+  return data as OfficeDocReply
+}
+
+export async function deleteOfficeDocReply(reply: Pick<OfficeDocReply, 'id' | 'storage_path'>): Promise<void> {
+  const { error } = await supabase.from('office_doc_replies').delete().eq('id', reply.id)
+  if (error) throw error
+  await supabase.storage.from(OFFICE_DOCS_BUCKET).remove([reply.storage_path]).catch(() => { /* đã dọn trước */ })
+}
+
+// =============================================================
+// CHẤM CÔNG THEO NGÀY + ĐIỂM DANH GPS (v0.35, migration 030)
+// =============================================================
+
+export async function listAttendanceSites(): Promise<AttendanceSite[]> {
+  const { data, error } = await supabase.from('attendance_sites').select('*').order('created_at')
+  if (error) throw error
+  return (data ?? []) as AttendanceSite[]
+}
+
+export async function saveAttendanceSite(
+  s: Partial<AttendanceSite> & Pick<AttendanceSite, 'name' | 'lat' | 'lng' | 'radius_m'>,
+): Promise<void> {
+  const payload = { name: s.name, lat: s.lat, lng: s.lng, radius_m: s.radius_m, is_active: s.is_active ?? true }
+  const { error } = s.id
+    ? await supabase.from('attendance_sites').update(payload).eq('id', s.id)
+    : await supabase.from('attendance_sites').insert(payload)
+  if (error) throw error
+}
+
+export async function deleteAttendanceSite(id: string): Promise<void> {
+  const { error } = await supabase.from('attendance_sites').delete().eq('id', id)
+  if (error) throw error
+}
+
+export async function listHolidays(from?: string, to?: string): Promise<AttendanceHoliday[]> {
+  let q = supabase.from('attendance_holidays').select('*').order('ngay')
+  if (from) q = q.gte('ngay', from)
+  if (to) q = q.lte('ngay', to)
+  const { data, error } = await q
+  if (error) throw error
+  return (data ?? []) as AttendanceHoliday[]
+}
+
+export async function saveHoliday(h: AttendanceHoliday): Promise<void> {
+  const { error } = await supabase.from('attendance_holidays').upsert(h, { onConflict: 'ngay' })
+  if (error) throw error
+}
+
+export async function deleteHoliday(ngay: string): Promise<void> {
+  const { error } = await supabase.from('attendance_holidays').delete().eq('ngay', ngay)
+  if (error) throw error
+}
+
+/** NV điểm danh — máy chủ tự tính khoảng cách tới trụ sở gần nhất + hợp lệ hay không. */
+export async function checkIn(kind: 'in' | 'out', lat: number, lng: number, accuracy: number | null): Promise<AttendanceCheckin> {
+  const { data, error } = await supabase.rpc('attendance_check_in', {
+    p_kind: kind, p_lat: lat, p_lng: lng, p_accuracy: accuracy,
+  })
+  if (error) throw error
+  return data as AttendanceCheckin
+}
+
+/** Điểm danh trong khoảng ngày — RLS tự giới hạn (NV: của mình; TP: phòng mình; admin: tất cả). */
+export async function listCheckins(from: string, to: string, employeeIds?: string[]): Promise<AttendanceCheckin[]> {
+  const base = () => supabase.from('attendance_checkins').select('*').gte('ngay', from).lte('ngay', to).order('checked_at')
+  if (!employeeIds) {
+    const { data, error } = await base()
+    if (error) throw error
+    return (data ?? []) as AttendanceCheckin[]
+  }
+  const out: AttendanceCheckin[] = []
+  // Chia nhỏ danh sách NV để URL không quá dài
+  for (let i = 0; i < employeeIds.length; i += 80) {
+    const { data, error } = await base().in('employee_id', employeeIds.slice(i, i + 80))
+    if (error) throw error
+    out.push(...((data ?? []) as AttendanceCheckin[]))
+  }
+  return out
+}
+
+export async function listUnmatchedCheckins(): Promise<AttendanceCheckin[]> {
+  const { data, error } = await supabase
+    .from('attendance_checkins').select('*').is('employee_id', null)
+    .order('checked_at', { ascending: false }).limit(500)
+  if (error) throw error
+  return (data ?? []) as AttendanceCheckin[]
+}
+
+/** Gán email/họ tên Google Form chưa khớp cho 1 NV — áp cho các lượt cũ + các lần đồng bộ sau. */
+export async function mapCheckinIdentity(email: string | null, rawName: string | null, employeeId: string): Promise<number> {
+  const { data, error } = await supabase.rpc('checkin_map_identity', {
+    p_email: email, p_raw_name: rawName, p_employee_id: employeeId,
+  })
+  if (error) throw error
+  return Number(data ?? 0)
+}
+
+export interface CheckinImportRow {
+  checked_at: string; name: string; email: string; unit: string
+  lat: string; lng: string; accuracy: string; distance: string; status: string
+}
+
+/** Admin nhập file điểm danh (Excel/CSV tải từ Google Sheets) — trùng lặp tự bỏ qua. */
+export async function importCheckinRows(rows: CheckinImportRow[]): Promise<Record<string, number>> {
+  const total: Record<string, number> = { inserted: 0, duplicate: 0, unmatched: 0, invalid: 0 }
+  for (let i = 0; i < rows.length; i += 500) {
+    const { data, error } = await supabase.rpc('checkin_import_rows', { p_rows: rows.slice(i, i + 500), p_source: 'import' })
+    if (error) throw error
+    for (const k of Object.keys(total)) total[k] += Number((data as Record<string, number> | null)?.[k] ?? 0)
+  }
+  return total
+}
+
+export async function listDailyAttendance(employeeIds: string[], from: string, to: string): Promise<AttendanceDailyRow[]> {
+  const out: AttendanceDailyRow[] = []
+  for (let i = 0; i < employeeIds.length; i += 80) {
+    const { data, error } = await supabase
+      .from('attendance_daily').select('id, employee_id, department_id, ngay, ky_hieu, ngoai_gio, so_km, ghi_chu')
+      .in('employee_id', employeeIds.slice(i, i + 80)).gte('ngay', from).lte('ngay', to)
+    if (error) throw error
+    out.push(...((data ?? []) as AttendanceDailyRow[]))
+  }
+  return out
+}
+
+/** Lưu các ô công ngày đã thay đổi (upsert theo NV + ngày, chia chunk). */
+export async function saveDailyAttendance(rows: AttendanceDailyRow[]): Promise<void> {
+  const payload = rows.map(r => ({
+    employee_id: r.employee_id, department_id: r.department_id, ngay: r.ngay,
+    ky_hieu: r.ky_hieu, ngoai_gio: r.ngoai_gio, so_km: r.so_km,
+  }))
+  for (let i = 0; i < payload.length; i += 200) {
+    const { error } = await withTimeout(
+      supabase.from('attendance_daily').upsert(payload.slice(i, i + 200), { onConflict: 'employee_id,ngay' }),
+      15_000, 'Lưu công ngày',
+    )
+    if (error) throw error
+  }
+}
+
+export async function listApprovedLeavesInRange(employeeIds: string[], from: string, to: string): Promise<LeaveRequest[]> {
+  const out: LeaveRequest[] = []
+  for (let i = 0; i < employeeIds.length; i += 80) {
+    const { data, error } = await supabase
+      .from('leave_requests').select('*').eq('status', 'approved')
+      .in('employee_id', employeeIds.slice(i, i + 80)).lte('from_date', to).gte('to_date', from)
+    if (error) throw error
+    out.push(...((data ?? []) as LeaveRequest[]))
+  }
+  return out
+}
+
+export async function getAttendanceSyncConfig(): Promise<AttendanceSyncConfig | null> {
+  const { data, error } = await supabase.from('attendance_sync_config').select('*').eq('id', 1).maybeSingle()
+  if (error) throw error
+  return data as AttendanceSyncConfig | null
+}
+
+export async function updateAttendanceSyncConfig(
+  patch: Partial<Pick<AttendanceSyncConfig, 'spreadsheet_id' | 'sheet_name' | 'enabled'>>,
+): Promise<void> {
+  const { error } = await supabase.from('attendance_sync_config').update(patch).eq('id', 1)
+  if (error) throw error
+}
+
+/** Đồng bộ ngay từ Google Sheets (Edge Function checkin-sync-gsheet). */
+export async function runCheckinSync(): Promise<Record<string, unknown>> {
+  const { data, error } = await supabase.functions.invoke('checkin-sync-gsheet', { body: {} })
+  if (error) {
+    // HTTP ≠ 2xx: lấy thông điệp tiếng Việt trong body trả về
+    const ctx = (error as { context?: Response }).context
+    if (ctx && typeof ctx.json === 'function') {
+      const body = await ctx.json().catch(() => null) as { error?: string } | null
+      if (body?.error) throw new Error(body.error)
+    }
+    throw error
+  }
+  return data as Record<string, unknown>
+}
+
+// ─── Phân quyền hiển thị trang (v0.36, migration 032) ─────────────────────────
+
+export async function listPageAccess(): Promise<import('@/lib/navigation').PageAccessRow[]> {
+  const { data, error } = await supabase.from('page_access').select('path, roles, allow_users, deny_users')
+  if (error) throw error
+  return (data ?? []) as import('@/lib/navigation').PageAccessRow[]
+}
+
+export async function savePageAccess(rows: import('@/lib/navigation').PageAccessRow[]): Promise<void> {
+  if (rows.length === 0) return
+  const { error } = await supabase.from('page_access').upsert(rows, { onConflict: 'path' })
+  if (error) throw error
 }

@@ -93,7 +93,7 @@ export interface PayrollRecord {
   tnvk_percent: number
   he_so_pccv: number
   he_so_pctn: number
-  // Snapshot config
+  // Snapshot config — mức dùng để tính LCB (lương cơ sở; NV HĐ 235 là mức HĐ 235)
   luong_co_so: number
   lcb_ngay: number
   // Chịu thuế
@@ -129,6 +129,23 @@ export interface PayrollRecord {
 // =============================================================
 
 const r = (n: number) => Math.round(n) // làm tròn đồng
+
+/** Ngạch người lao động hợp đồng 235 — LCB tính theo `salary_config.muc_luong_hd235` (v0.34). */
+export const NGACH_HD235 = '235'
+
+/**
+ * Mức nhân với hệ số bậc để ra LCB tháng: NV ngạch 235 dùng mức HĐ 235 của
+ * phiên bản cấu hình đang hiệu lực (đi theo lương tối thiểu vùng); chưa đặt
+ * mức (NULL/0 — các tháng trước khi áp dụng) → lương cơ sở như mọi NV khác.
+ */
+export function mucLuongTinhLcb(
+  ngach_code: string | null | undefined,
+  config: Pick<SalaryConfig, 'luong_co_so' | 'muc_luong_hd235'>,
+): number {
+  const hd235 = Number(config.muc_luong_hd235 ?? 0) || 0
+  if (ngach_code === NGACH_HD235 && hd235 > 0) return hd235
+  return Number(config.luong_co_so ?? 0) || 0
+}
 
 /** Quy đổi attendance theo từng khối → unified shape. */
 export function normalizeAttendance(
@@ -219,53 +236,65 @@ function congThucTe(att: AttendanceUnion): number {
 }
 
 /** Tính tiền lương "công" theo từng khối — không bao gồm phụ cấp.
- *  Trả về 2 phần: chịu thuế (tien_luong_ct) và không chịu thuế (kct).
- *  Hệ số lũy tiến chuẩn lao động Việt Nam:
+ *  Trả về 2 phần: chịu thuế (ct) và không chịu thuế (kct).
+ *  Hệ số trả lương:
  *   - T7/CN: 200%
  *   - Ngoài giờ ngày thường: 150%
- *   - Lễ Tết đi làm: 300%  (có thể là 400% gồm cả 100% phép)
+ *   - Lễ Tết đi làm: 300%
+ *   - Làm đêm (bảo vệ): he_so_lam_dem (mặc định 130%)
  *   - Lễ Tết hưởng phép (không đi làm): 100%
+ *
+ *  v0.32.0 — Thuế TNCN (TT 111/2013 Điều 2 khoản 2 điểm i): phần tiền lương
+ *  làm đêm/làm thêm giờ trả CAO HƠN mức bình thường được miễn thuế. Vì vậy
+ *  T7/CN và ngoài giờ chỉ có phần 100% vào `ct`, phần vượt vào `kct`;
+ *  lễ Tết đi làm KCT toàn bộ 300%. Tổng thu nhập (ct + kct) không đổi, chỉ đổi thuế.
  */
 function tienLuongCong(att: AttendanceUnion, lcbNgay: number, heSoLamDem: number, donGiaKm: number): { ct: number; kct: number } {
   const lcbGio = lcbNgay / 8
 
   const sum = (...x: number[]) => x.reduce((a, b) => a + b, 0)
 
+  // Các khoản làm thêm dùng chung cho mọi khối:
+  //   T7/CN, ngoài giờ: phần 100% chịu thuế, phần vượt KCT.
+  //   Lễ Tết đi làm: KCT toàn bộ 300% (quy định đơn vị, chốt ca 26).
+  const lamThem = (cong_t7cn: number, ngoai_gio: number, le_lam: number) => ({
+    ct: sum(lcbNgay * cong_t7cn, lcbGio * ngoai_gio),
+    kct: sum(
+      lcbNgay * cong_t7cn * (2.0 - 1),
+      lcbGio   * ngoai_gio * (1.5 - 1),
+      lcbNgay * le_lam * 3.0,
+    ),
+  })
+
   switch (att.khoi) {
     case 'office':
     case 'technician': {
       const cong_tg = att.cong_tg ?? 0
-      const cong_t7cn = att.cong_t7cn ?? 0
-      const ngoai_gio = att.ngoai_gio ?? 0
       const cong_vd = att.cong_vd ?? 0
       const le_phep = att.le_tet_hoc_phep ?? 0
-      const le_lam = att.le_tet_di_lam ?? 0
+      const lt = lamThem(att.cong_t7cn ?? 0, att.ngoai_gio ?? 0, att.le_tet_di_lam ?? 0)
       const ct = sum(
         lcbNgay * cong_tg,
         lcbNgay * cong_vd,
-        lcbNgay * cong_t7cn * 2.0,
-        lcbGio   * ngoai_gio * 1.5,
-        lcbNgay * le_lam * 3.0,
         lcbNgay * le_phep * 1.0,
+        lt.ct,
       )
-      return { ct, kct: 0 }
+      return { ct, kct: lt.kct }
     }
     case 'security': {
       const cong_ngay = att.cong_ngay ?? 0
       const cong_dem = att.cong_dem ?? 0
-      const cong_t7cn = att.cong_t7cn ?? 0
-      const ngoai_gio = att.ngoai_gio ?? 0
       const le_phep = att.le_tet_hoc_phep ?? 0
-      const le_lam = att.le_tet_di_lam ?? 0
+      const lt = lamThem(att.cong_t7cn ?? 0, att.ngoai_gio ?? 0, att.le_tet_di_lam ?? 0)
       const ct = sum(
         lcbNgay * cong_ngay,
-        lcbNgay * cong_dem * heSoLamDem,
-        lcbNgay * cong_t7cn * 2.0,
-        lcbGio   * ngoai_gio * 1.5,
-        lcbNgay * le_lam * 3.0,
+        lcbNgay * cong_dem,
         lcbNgay * le_phep * 1.0,
+        lt.ct,
       )
-      return { ct, kct: 0 }
+      // Phần phụ trội làm đêm (vd 30%) cũng được miễn thuế
+      const kct = lt.kct + lcbNgay * cong_dem * Math.max(0, heSoLamDem - 1)
+      return { ct, kct }
     }
     case 'driver': {
       // RULE-05: Lái xe hưởng theo công đa dạng + tiền KM phụ trợ.
@@ -283,10 +312,8 @@ function tienLuongCong(att: AttendanceUnion, lcbNgay: number, heSoLamDem: number
       const nhan_cong = att.nhan_cong ?? 0
       const cong_cho = att.cong_cho ?? 0
       const so_km = att.so_km ?? 0
-      const cong_t7cn = att.cong_t7cn ?? 0
-      const ngoai_gio = att.ngoai_gio ?? 0
       const le_phep = att.le_tet_hoc_phep ?? 0
-      const le_lam = att.le_tet_di_lam ?? 0
+      const lt = lamThem(att.cong_t7cn ?? 0, att.ngoai_gio ?? 0, att.le_tet_di_lam ?? 0)
       // tiền lương theo công (chịu thuế)
       const luong_cong = sum(
         lcbNgay * s600 * 1.0,
@@ -295,16 +322,14 @@ function tienLuongCong(att: AttendanceUnion, lcbNgay: number, heSoLamDem: number
         lcbNgay * cong_mia * 1.4,
         lcbNgay * nhan_cong * 1.0,
         lcbNgay * cong_cho * 0.5,
-        lcbNgay * cong_t7cn * 2.0,
-        lcbGio   * ngoai_gio * 1.5,
-        lcbNgay * le_lam * 3.0,
         lcbNgay * le_phep * 1.0,
+        lt.ct,
       )
       // tiền KM lái xe — quy ước: xếp vào "chịu thuế" (là một phần thu nhập
       // theo công); nếu chính sách công ty xếp vào không chịu thuế thì có
       // thể tinh chỉnh sau bằng cách chuyển sang `kct`.
       const tien_km = so_km * donGiaKm
-      return { ct: luong_cong + tien_km, kct: 0 }
+      return { ct: luong_cong + tien_km, kct: lt.kct }
     }
   }
 }
@@ -365,16 +390,18 @@ export function computePayroll(input: ComputePayrollInput): PayrollRecord {
   const he_so_pccv = N(employee.he_so_pccv)
   const he_so_pctn = N(employee.he_so_pctn)
 
-  // 1. Lương cơ bản & ngày công
-  const lcbThang = lcs * he_so_bac
+  // 1. Lương cơ bản & ngày công — v0.34: NV HĐ 235 nhân theo mức HĐ 235
+  //    (PCCV/PCTN bên dưới vẫn theo lương cơ sở).
+  const mucLcb = mucLuongTinhLcb(employee.ngach_code, config)
+  const lcbThang = mucLcb * he_so_bac
   const lcbNgay = lcbThang / ngayChuan
 
   // 2. Phụ cấp (tiền) — PCCV và PCTN tính theo LCS * hệ số
   const tien_pccv = lcs * he_so_pccv
   const tien_pctn = lcs * he_so_pctn
   const tien_pccv_pctn_raw = tien_pccv + tien_pctn
-  // TNVK tính theo (LCB tháng + PCCV + PCTN) * %
-  const tien_tnvk = (lcbThang + tien_pccv + tien_pctn) * (tnvk_percent / 100)
+  // TNVK = % × (LCB tháng + PCCV) — v0.32.4: bỏ PCTN khỏi cơ sở tính TNVK
+  const tien_tnvk = (lcbThang + tien_pccv) * (tnvk_percent / 100)
 
   // 3. Lương theo công (chịu thuế / không chịu thuế)
   const att = normalizeAttendance(khoi, input.attendance)
@@ -401,8 +428,10 @@ export function computePayroll(input: ComputePayrollInput): PayrollRecord {
     : N(employee.khoan_cong_tac_phi)
   const thuong_raw = N(adj.thuong)
 
-  // 6. BHXH/BHYT/BHTN/CĐP — cơ sở trích = LCB tháng + PCCV + PCTN
-  const co_so_trich_raw = lcbThang + tien_pccv + tien_pctn
+  // 6. BHXH/BHYT/BHTN/CĐP — cơ sở trích = LCB tháng + PCCV + TNVK
+  //    v0.32.3: PCTN (phụ cấp trách nhiệm) KHÔNG thuộc cơ sở đóng BH/CĐP.
+  //    v0.32.4: TNVK thuộc cơ sở đóng BH/CĐP.
+  const co_so_trich_raw = lcbThang + tien_pccv + tien_tnvk
   const trich_nld_raw = co_so_trich_raw * (tyleBhNld / 100)
   const don_vi_dong_raw = co_so_trich_raw * (tyleBhDv / 100)
   const cdp_raw = co_so_trich_raw * (tyleCdp / 100)
@@ -414,16 +443,20 @@ export function computePayroll(input: ComputePayrollInput): PayrollRecord {
 
   // 8. Thuế TNCN (lũy tiến trên thu nhập tính thuế)
   const giam_tru = giamTruBT + giamTruPT * (employee.so_nguoi_phu_thuoc ?? 0)
-  const thu_nhap_chiu_thue = tong_chiu_thue_raw - trich_nld_raw - cdp_raw
+  // v0.32.2: chỉ trừ BH bắt buộc (NLĐ đóng); đoàn phí công đoàn KHÔNG được
+  // giảm trừ khi tính thuế TNCN (vẫn trừ vào thực lĩnh ở bước 9).
+  const thu_nhap_chiu_thue = tong_chiu_thue_raw - trich_nld_raw
   const thu_nhap_tinh_thue = Math.max(0, thu_nhap_chiu_thue - giam_tru)
   const thue_tncn_raw = thueTNCN(thu_nhap_tinh_thue)
 
-  // 9. Thực lĩnh = tổng thu nhập (CT + KCT) − BH NLĐ − CĐP − Thuế TNCN
+  // 9. Thực lĩnh = tổng thu nhập (CT + KCT) − thưởng − BH NLĐ − CĐP − Thuế TNCN
   //                + truy lĩnh − truy thu
+  //    v0.32.2: thưởng đã chi trước trong tháng → chỉ cộng vào tổng chịu thuế
+  //    để tính thuế, KHÔNG trả lại trong thực lĩnh.
   const truy_thu_raw = N(adj.truy_thu)
   const truy_linh_raw = N(adj.truy_linh)
   const thuc_linh_raw =
-    tong_chiu_thue_raw + tong_khong_ct_raw -
+    tong_chiu_thue_raw - thuong_raw + tong_khong_ct_raw -
     trich_nld_raw - cdp_raw - thue_tncn_raw +
     truy_linh_raw - truy_thu_raw
 
@@ -440,7 +473,9 @@ export function computePayroll(input: ComputePayrollInput): PayrollRecord {
     tnvk_percent,
     he_so_pccv,
     he_so_pctn,
-    luong_co_so: lcs,
+    // Lưu mức đã dùng nhân hệ số → phiếu lương/bảng lương tính lại LCB
+    // = he_so_bac × luong_co_so đúng cho cả NV HĐ 235.
+    luong_co_so: mucLcb,
     lcb_ngay: r(lcbNgay),
     tien_pccv_pctn: r(tien_pccv_pctn_raw),
     tien_luong_ct: r(tien_luong_ct_raw),

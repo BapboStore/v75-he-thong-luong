@@ -706,7 +706,7 @@ function AdjustmentDialog({ emp, value, onClose, onSave, preview }: AdjDialogPro
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           <div className="space-y-2">
-            <Label>Thưởng (chịu thuế)</Label>
+            <Label>Thưởng đã chi trước (chỉ tính thuế, không vào thực lĩnh)</Label>
             <Input type="number" min={0} value={N('thuong')} onChange={e => set('thuong', Number(e.target.value || 0))} />
           </div>
           <div className="space-y-2">

@@ -31,6 +31,8 @@ interface FormState {
   he_so_lam_dem: number
   don_gia_km_lai_xe: number
   don_gia_an_trua_ngay: number
+  /** v0.34 — mức lương NLĐ hợp đồng 235 (0 = chưa áp dụng, tính theo lương cơ sở). */
+  muc_luong_hd235: number
   note: string
 }
 
@@ -47,6 +49,7 @@ const DEFAULT_FORM: FormState = {
   he_so_lam_dem: 1.30,
   don_gia_km_lai_xe: 1500,
   don_gia_an_trua_ngay: 35000,
+  muc_luong_hd235: 0,
   note: '',
 }
 
@@ -84,6 +87,7 @@ export default function ConfigPage() {
           he_so_lam_dem: Number(latest.he_so_lam_dem),
           don_gia_km_lai_xe: Number(latest.don_gia_km_lai_xe),
           don_gia_an_trua_ngay: Number(latest.don_gia_an_trua_ngay),
+          muc_luong_hd235: Number(latest.muc_luong_hd235 ?? 0),
         }))
       }
     } catch (e) {
@@ -116,6 +120,7 @@ export default function ConfigPage() {
       he_so_lam_dem: Number(c.he_so_lam_dem),
       don_gia_km_lai_xe: Number(c.don_gia_km_lai_xe),
       don_gia_an_trua_ngay: Number(c.don_gia_an_trua_ngay),
+      muc_luong_hd235: Number(c.muc_luong_hd235 ?? 0),
       note: c.note ?? '',
     })
     setOpenForm(true)
@@ -132,11 +137,13 @@ export default function ConfigPage() {
           setSubmitting(false); return
         }
       }
+      const muc_luong_hd235 = form.muc_luong_hd235 > 0 ? form.muc_luong_hd235 : null
       if (editId) {
-        await updateSalaryConfig(editId, { ...form, note: form.note || null })
+        await updateSalaryConfig(editId, { ...form, muc_luong_hd235, note: form.note || null })
       } else {
         await createSalaryConfig({
           ...form,
+          muc_luong_hd235,
           note: form.note || null,
           created_by: profile?.user.id ?? null,
         })
@@ -193,6 +200,7 @@ export default function ConfigPage() {
           <TableRow>
             <TableHead>Hiệu lực</TableHead>
             <TableHead>Lương cơ sở</TableHead>
+            <TableHead title="Người lao động hợp đồng 235: LCB = hệ số × mức này">Mức lương HĐ 235</TableHead>
             <TableHead>Ăn trưa max</TableHead>
             <TableHead>GT bản thân / phụ thuộc</TableHead>
             <TableHead>BH NLĐ / ĐV / CĐ</TableHead>
@@ -204,9 +212,9 @@ export default function ConfigPage() {
         </TableHeader>
         <TableBody>
           {loading ? (
-            <TableRowSkeleton cols={canEdit ? 9 : 8} rows={4} />
+            <TableRowSkeleton cols={canEdit ? 10 : 9} rows={4} />
           ) : items.length === 0 ? (
-            <TableEmpty colSpan={canEdit ? 9 : 8} />
+            <TableEmpty colSpan={canEdit ? 10 : 9} />
           ) : items.map((c, idx) => (
             <TableRow key={c.id}>
               <TableCell className="font-mono text-xs whitespace-nowrap">
@@ -214,6 +222,11 @@ export default function ConfigPage() {
                 {idx === 0 && <Badge className="ml-2" variant="success">Hiện hành</Badge>}
               </TableCell>
               <TableCell className="font-mono text-xs">{fmtVND(Number(c.luong_co_so))}</TableCell>
+              <TableCell className="font-mono text-xs">
+                {Number(c.muc_luong_hd235 ?? 0) > 0
+                  ? fmtVND(Number(c.muc_luong_hd235))
+                  : <span className="text-muted-foreground" title="Chưa áp dụng — NV HĐ 235 tính theo lương cơ sở">—</span>}
+              </TableCell>
               <TableCell className="font-mono text-xs">{fmtVND(Number(c.tien_an_trua_max))}</TableCell>
               <TableCell className="font-mono text-xs">
                 {fmtVND(Number(c.giam_tru_ban_than))} / {fmtVND(Number(c.giam_tru_phu_thuoc))}
@@ -263,6 +276,15 @@ export default function ConfigPage() {
                 <Label htmlFor="luong_co_so">Lương cơ sở (VNĐ)</Label>
                 <Input id="luong_co_so" type="number" min={0} value={form.luong_co_so}
                   onChange={e => setForm({ ...form, luong_co_so: Number(e.target.value) })} />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="muc_luong_hd235">Mức lương NLĐ HĐ 235 (VNĐ)</Label>
+                <Input id="muc_luong_hd235" type="number" min={0} value={form.muc_luong_hd235}
+                  onChange={e => setForm({ ...form, muc_luong_hd235: Number(e.target.value) })} />
+                <p className="text-xs text-muted-foreground">
+                  NV ngạch 235: LCB = hệ số × mức này. Đổi khi lương tối thiểu vùng thay đổi
+                  (thêm bản cấu hình mới có ngày hiệu lực). Để 0 = tính theo lương cơ sở.
+                </p>
               </div>
               <div className="space-y-2">
                 <Label htmlFor="tien_an_trua_max">Tiền ăn trưa max</Label>

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { KeyRound, Pencil, RotateCcw, ShieldCheck, Trash2, UserPlus } from 'lucide-react'
+import { KeyRound, Loader2, Pencil, RotateCcw, ShieldCheck, Trash2, UserPlus, Users } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -295,6 +295,38 @@ export default function UsersPage() {
     }
   }
 
+  // NV đang làm việc chưa có tài khoản (theo employee_id hoặc CCCD) — tạo hàng loạt
+  const userCccds = useMemo(() => new Set(users.map(u => u.cccd)), [users])
+  const bulkTargets = useMemo(
+    () => employees.filter(e => e.status === 'dang_lam_viec' && !linkedEmpIds.has(e.id)
+      && !userCccds.has(e.cccd) && CCCD_REGEX.test(e.cccd ?? '')),
+    [employees, linkedEmpIds, userCccds],
+  )
+  const [bulkProgress, setBulkProgress] = useState<string | null>(null)
+
+  const onBulkCreate = async () => {
+    if (bulkTargets.length === 0) return
+    if (!confirm(`Tạo ${bulkTargets.length} tài khoản cho nhân viên đang làm việc chưa có tài khoản?
+` +
+      'Tên đăng nhập = số CCCD, mật khẩu mặc định 8888V75, bắt buộc đổi ở lần đăng nhập đầu.')) return
+    setError(null); setInfo(null)
+    let ok = 0
+    const fails: string[] = []
+    for (const [i, e] of bulkTargets.entries()) {
+      setBulkProgress(`${i + 1}/${bulkTargets.length}`)
+      try {
+        await adminCreateUser({ cccd: e.cccd, role: 'user', department_id: e.department_id ?? undefined, employee_id: e.id })
+        ok++
+      } catch (err) {
+        fails.push(`${e.ho_ten} (${e.cccd}): ${err instanceof Error ? err.message : 'lỗi'}`)
+      }
+    }
+    setBulkProgress(null)
+    setInfo(`Đã tạo ${ok}/${bulkTargets.length} tài khoản nhân viên (đăng nhập bằng CCCD, mật khẩu mặc định 8888V75).`)
+    if (fails.length) setError(`Không tạo được ${fails.length} tài khoản: ${fails.slice(0, 5).join('; ')}${fails.length > 5 ? '…' : ''}`)
+    await reload()
+  }
+
   const onConfirmDelete = async () => {
     if (!deleteTarget) return
     setDeleting(true); setError(null); setInfo(null)
@@ -341,9 +373,17 @@ export default function UsersPage() {
             nút <Trash2 className="inline h-3 w-3 text-destructive" /> xóa tài khoản vĩnh viễn.
           </p>
         </div>
-        <Button onClick={onOpenCreate} className="flex items-center gap-2 shrink-0">
-          <UserPlus className="h-4 w-4" /> Thêm tài khoản
-        </Button>
+        <div className="flex flex-wrap justify-end gap-2 shrink-0">
+          <Button variant="outline" onClick={onBulkCreate} disabled={!!bulkProgress || bulkTargets.length === 0}
+            className="flex items-center gap-2"
+            title="Tạo tài khoản (CCCD + mật khẩu 8888V75) cho mọi nhân viên đang làm việc chưa có tài khoản">
+            {bulkProgress ? <Loader2 className="h-4 w-4 animate-spin" /> : <Users className="h-4 w-4" />}
+            {bulkProgress ? `Đang tạo ${bulkProgress}` : `Tạo TK cho NV chưa có (${bulkTargets.length})`}
+          </Button>
+          <Button onClick={onOpenCreate} className="flex items-center gap-2">
+            <UserPlus className="h-4 w-4" /> Thêm tài khoản
+          </Button>
+        </div>
       </div>
 
       {error && (

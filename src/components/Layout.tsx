@@ -3,11 +3,13 @@ import { Outlet } from 'react-router-dom'
 import { Sidebar } from './Sidebar'
 import { Header } from './Header'
 import { AUTHOR } from '@/lib/org'
+import { PageAccessProvider, PageGate } from '@/contexts/PageAccessContext'
 
 export function Layout() {
   const [sidebarOpen, setSidebarOpen] = useState(false)
 
   return (
+    <PageAccessProvider>
     <div className="flex h-screen w-full bg-muted/30">
       {/* Mobile overlay backdrop */}
       {sidebarOpen && (
@@ -31,7 +33,7 @@ export function Layout() {
               </div>
             }
           >
-            <Outlet />
+            <PageGate><Outlet /></PageGate>
           </Suspense>
         </main>
         <footer className="flex items-center justify-center gap-2 border-t bg-background px-4 py-1.5 text-center text-[11px] leading-tight text-muted-foreground">
@@ -44,5 +46,6 @@ export function Layout() {
         </footer>
       </div>
     </div>
+    </PageAccessProvider>
   )
 }

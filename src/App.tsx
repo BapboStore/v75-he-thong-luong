@@ -18,13 +18,18 @@ const ChatPage           = lazy(() => import('@/pages/ChatPage'))
 const NewsPage           = lazy(() => import('@/pages/NewsPage'))
 const LeavePage          = lazy(() => import('@/pages/LeavePage'))
 const MiaPaymentPage     = lazy(() => import('@/pages/MiaPaymentPage'))
+const OfficeIncomingPage = lazy(() => import('@/pages/OfficeIncomingPage'))
 const SecurityPage       = lazy(() => import('@/pages/SecurityPage'))
 const UnauthorizedPage   = lazy(() => import('@/pages/UnauthorizedPage'))
 const DepartmentsPage    = lazy(() => import('@/pages/DepartmentsPage'))
 const EmployeesPage      = lazy(() => import('@/pages/EmployeesPage'))
 const ConfigPage         = lazy(() => import('@/pages/ConfigPage'))
+const GradesPage         = lazy(() => import('@/pages/GradesPage'))
 const UsersPage          = lazy(() => import('@/pages/UsersPage'))
 const AttendancePage     = lazy(() => import('@/pages/AttendancePage'))
+const AttendanceDailyPage    = lazy(() => import('@/pages/AttendanceDailyPage'))
+const AttendanceSettingsPage = lazy(() => import('@/pages/AttendanceSettingsPage'))
+const PermissionsPage    = lazy(() => import('@/pages/PermissionsPage'))
 const SalaryPage         = lazy(() => import('@/pages/SalaryPage'))
 const PayslipPage        = lazy(() => import('@/pages/PayslipPage'))
 const LogsPage           = lazy(() => import('@/pages/LogsPage'))
@@ -64,9 +69,12 @@ export default function App() {
               <Route path="my-attendance" element={<AttendanceMyPage />} />
               <Route path="leave"       element={<LeavePage />} />
               <Route path="mia-payment" element={<MiaPaymentPage />} />
+              <Route path="office/incoming" element={<OfficeIncomingPage />} />
               <Route path="profile"     element={<ProfilePage />} />
               <Route path="payslip"     element={<PayslipPage />} />
               <Route path="attendance"  element={<ProtectedRoute roles={['truong_phong','admin_luong','admin_he_thong']}><AttendancePage /></ProtectedRoute>} />
+              <Route path="attendance/daily" element={<ProtectedRoute roles={['truong_phong','admin_luong','admin_he_thong']}><AttendanceDailyPage /></ProtectedRoute>} />
+              <Route path="attendance/settings" element={<ProtectedRoute roles={['admin_luong','admin_he_thong']}><AttendanceSettingsPage /></ProtectedRoute>} />
               <Route path="salary"      element={<ProtectedRoute roles={['truong_phong','admin_luong','admin_he_thong']}><SalaryPage /></ProtectedRoute>} />
               <Route path="approvals"   element={<ProtectedRoute roles={['admin_luong','admin_he_thong']}><ApprovalsPage /></ProtectedRoute>} />
               <Route path="security"    element={<ProtectedRoute roles={['admin_he_thong']}><SecurityPage /></ProtectedRoute>} />
@@ -75,8 +83,10 @@ export default function App() {
               <Route path="departments" element={<ProtectedRoute roles={['admin_luong','admin_he_thong']}><DepartmentsPage /></ProtectedRoute>} />
               <Route path="reports"     element={<ProtectedRoute roles={['admin_luong','admin_he_thong']}><ReportsPage /></ProtectedRoute>} />
               <Route path="users"       element={<ProtectedRoute roles={['admin_he_thong']}><UsersPage /></ProtectedRoute>} />
+              <Route path="permissions" element={<ProtectedRoute roles={['admin_he_thong']}><PermissionsPage /></ProtectedRoute>} />
               <Route path="logs"        element={<ProtectedRoute roles={['admin_he_thong']}><LogsPage /></ProtectedRoute>} />
               <Route path="config"      element={<ProtectedRoute roles={['admin_he_thong']}><ConfigPage /></ProtectedRoute>} />
+              <Route path="grades"      element={<ProtectedRoute roles={['admin_he_thong']}><GradesPage /></ProtectedRoute>} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Route>
           </Routes>

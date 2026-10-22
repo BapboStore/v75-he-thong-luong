@@ -16,6 +16,7 @@ import {
 } from '@/components/ui/table'
 import { listMyAttendance, type MyAttendance } from '@/lib/api'
 import { useAuth } from '@/contexts/AuthContext'
+import { CheckinCard } from '@/components/CheckinCard'
 import { ATT_STATUS_LABEL, type AttendanceStatus } from '@/lib/types'
 
 function StatusBadge({ status }: { status: AttendanceStatus }) {
@@ -117,6 +118,8 @@ export default function AttendanceMyPage() {
           Bảng chấm công của bạn qua các tháng (chỉ xem). Số liệu do phòng ban lập và chốt.
         </p>
       </div>
+
+      <CheckinCard />
 
       {error && (
         <Alert variant="destructive">

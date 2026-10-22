@@ -7,7 +7,7 @@
  * override khoán điện thoại).
  */
 import { describe, expect, it } from 'vitest'
-import { computePayroll, thueTNCN, type ComputePayrollInput } from './payroll'
+import { computePayroll, mucLuongTinhLcb, thueTNCN, type ComputePayrollInput } from './payroll'
 import type { AttendanceOffice, EmployeeFull, SalaryConfig } from './types'
 
 // ─── Fixtures ────────────────────────────────────────────────────────────────
@@ -161,7 +161,7 @@ describe('computePayroll — các kịch bản biên', () => {
   it('thưởng lớn → phát sinh thuế TNCN đúng bậc', () => {
     const rec = computePayroll(baseInput({ adj: { thuong: 20_000_000 } }))
     expect(rec.tong_chiu_thue).toBe(25_943_600)
-    const tinhThue = 25_943_600 - rec.trich_nld - rec.cdp - 11_000_000
+    const tinhThue = 25_943_600 - rec.trich_nld - 11_000_000
     expect(rec.thue_tncn).toBe(Math.round(thueTNCN(tinhThue)))
     expect(rec.thue_tncn).toBeGreaterThan(0)
   })
@@ -180,7 +180,7 @@ describe('computePayroll — các kịch bản biên', () => {
     expect(twoDep.thue_tncn).toBeLessThan(noDep.thue_tncn)
     // Thu nhập tính thuế của cả 2 chỉ khác nhau 8,8tr (2 × 4,4tr) —
     // thuế chênh lệch phải khớp biểu lũy tiến (có thể vắt qua 2 bậc thuế).
-    const tinhThue = noDep.tong_chiu_thue - noDep.trich_nld - noDep.cdp - 11_000_000
+    const tinhThue = noDep.tong_chiu_thue - noDep.trich_nld - 11_000_000
     expect(noDep.thue_tncn - twoDep.thue_tncn)
       .toBe(Math.round(thueTNCN(tinhThue)) - Math.round(thueTNCN(tinhThue - 8_800_000)))
   })
@@ -209,12 +209,119 @@ describe('computePayroll — các kịch bản biên', () => {
     expect(withKm.tien_luong_ct - base.tien_luong_ct).toBe(100 * 1_000)
   })
 
-  it('T7/CN hệ số 200%', () => {
+  it('T7/CN hệ số 200%: chỉ 100% chịu thuế, 100% còn lại KCT', () => {
     const base = computePayroll(baseInput({ attendance: makeOfficeAttendance({ cong_tg: 0 }) }))
     const rec = computePayroll(baseInput({
       attendance: makeOfficeAttendance({ cong_tg: 0, cong_t7cn: 2 }),
     }))
     const lcbNgay = 5_475_600 / 22
-    expect(rec.tien_luong_ct - base.tien_luong_ct).toBe(Math.round(lcbNgay * 2 * 2.0))
+    expect(rec.tien_luong_ct - base.tien_luong_ct).toBe(Math.round(lcbNgay * 2))
+    expect(rec.tien_luong_kct - base.tien_luong_kct).toBe(Math.round(lcbNgay * 2))
+    expect(rec.tong_chiu_thue - base.tong_chiu_thue).toBe(Math.round(lcbNgay * 2))
+    // Tổng thu nhập vẫn là 200%
+    expect((rec.tong_chiu_thue + rec.tong_khong_ct) - (base.tong_chiu_thue + base.tong_khong_ct))
+      .toBe(Math.round(lcbNgay * 2 * 2.0))
+  })
+
+  it('Ngoài giờ 150%: 100% chịu thuế, 50% KCT; lễ Tết 300%: KCT toàn bộ', () => {
+    const base = computePayroll(baseInput({ attendance: makeOfficeAttendance({ cong_tg: 0 }) }))
+    const rec = computePayroll(baseInput({
+      attendance: makeOfficeAttendance({ cong_tg: 0, ngoai_gio: 8, le_tet_di_lam: 1 }),
+    }))
+    const lcbNgay = 5_475_600 / 22
+    expect(rec.tien_luong_ct - base.tien_luong_ct).toBe(Math.round(lcbNgay * 1))       // 8h×100%
+    expect(rec.tien_luong_kct - base.tien_luong_kct).toBe(Math.round(lcbNgay * 3.5))   // 8h×50% + 1 ngày×300%
+  })
+
+  it('Ví dụ thực tế T8/2026: 21 công TG + 6 T7/CN + 1 lễ → chịu thuế 27 ngày', () => {
+    const rec = computePayroll(baseInput({
+      employee: makeEmployee({ he_so_pccv: 0, he_so_pctn: 0 }),
+      config: { ...CONFIG, luong_co_so: 2_530_000 },
+      he_so_bac: 3.66,
+      attendance: makeOfficeAttendance({ cong_tg: 21, cong_t7cn: 6, le_tet_di_lam: 1 }),
+    }))
+    expect(rec.tong_chiu_thue).toBe(11_364_300)
+  })
+
+  it('Ví dụ thực tế T8/2026 (hệ số 4,98, PCCV 0,6, thưởng 3tr): CĐP không trừ khi tính thuế', () => {
+    const rec = computePayroll(baseInput({
+      employee: makeEmployee({ he_so_pccv: 0.6, he_so_pctn: 0 }),
+      config: { ...CONFIG, luong_co_so: 2_530_000, giam_tru_ban_than: 15_500_000, ty_le_cong_doan_phi: 0.5 },
+      he_so_bac: 4.98,
+      attendance: makeOfficeAttendance({ cong_tg: 21, cong_t7cn: 5 }),
+      adj: { thuong: 3_000_000 },
+    }))
+    expect(rec.tong_chiu_thue).toBe(19_408_200)
+    // (19.408.200 − 1.482.327 BH − 15.500.000) × 5% = 121.293,65
+    expect(rec.thue_tncn).toBe(121_294)
+    // Thưởng đã chi trước → chịu thuế nhưng không nằm trong thực lĩnh
+    expect(rec.thuc_linh).toBe(
+      rec.tong_chiu_thue - 3_000_000 + rec.tong_khong_ct - rec.trich_nld - rec.cdp - rec.thue_tncn,
+    )
+  })
+
+  it('Ví dụ thực tế T8/2026 (hệ số 5,08, PCCV 1,0, PCTN 0,4): PCTN không vào cơ sở đóng BH', () => {
+    const rec = computePayroll(baseInput({
+      employee: makeEmployee({
+        he_so_pccv: 1.0, he_so_pctn: 0.4, so_nguoi_phu_thuoc: 1,
+        khoan_dien_thoai: 1_000_000, khoan_cong_tac_phi: 3_500_000,
+      }),
+      config: {
+        ...CONFIG, luong_co_so: 2_530_000, giam_tru_ban_than: 15_500_000,
+        giam_tru_phu_thuoc: 6_200_000, ty_le_cong_doan_phi: 0.5, don_gia_an_trua_ngay: 30_000,
+      },
+      he_so_bac: 5.08,
+      attendance: makeOfficeAttendance({ cong_tg: 21, cong_t7cn: 5, le_tet_di_lam: 1 }),
+      adj: { thuong: 3_000_000 },
+    }))
+    expect(rec.co_so_trich).toBe(2_530_000 * 6.08)
+    expect(rec.thuc_linh).toBe(26_842_736)
+  })
+
+  it('Ví dụ thực tế T8/2026 (hệ số 4,98, PCTN 0,3, TNVK 5%): TNVK = 5% × LCB, vào cơ sở đóng BH', () => {
+    const rec = computePayroll(baseInput({
+      employee: makeEmployee({
+        he_so_pccv: 0, he_so_pctn: 0.3, tnvk_percent: 5,
+        khoan_dien_thoai: 300_000, khoan_cong_tac_phi: 1_000_000,
+      }),
+      config: {
+        ...CONFIG, luong_co_so: 2_530_000, giam_tru_ban_than: 15_500_000,
+        ty_le_cong_doan_phi: 0.5,
+      },
+      he_so_bac: 4.98,
+      attendance: makeOfficeAttendance({ cong_tg: 21, le_tet_hoc_phep: 1 }),
+      adj: { thuong: 3_000_000 },
+    }))
+    expect(rec.co_so_trich).toBe(Math.round(12_599_400 * 1.05))
+    expect(rec.thue_tncn).toBe(4_964)
+    // NV tính 14.458.176 (không làm tròn BH/CĐP từng khoản) → lệch ≤ 1đ
+    expect(Math.abs(rec.thuc_linh - 14_458_176)).toBeLessThanOrEqual(1)
+  })
+})
+
+describe('Mức lương hợp đồng 235 (v0.34)', () => {
+  const CFG_HD235 = { ...CONFIG, luong_co_so: 2_530_000, muc_luong_hd235: 5_500_000 }
+
+  it('NV ngạch 235: LCB = hệ số × mức HĐ 235; PCCV vẫn theo lương cơ sở', () => {
+    const rec = computePayroll(baseInput({
+      employee: makeEmployee({ ngach_code: '235', bac: 2, he_so_pccv: 0.1 }),
+      config: CFG_HD235,
+      he_so_bac: 1.08,
+    }))
+    expect(rec.luong_co_so).toBe(5_500_000)
+    expect(rec.lcb_ngay).toBe(Math.round((5_500_000 * 1.08) / 22))
+    expect(rec.tien_pccv_pctn).toBe(253_000)
+    expect(rec.co_so_trich).toBe(5_500_000 * 1.08 + 253_000)
+  })
+
+  it('NV ngạch khác: vẫn theo lương cơ sở dù cấu hình có mức HĐ 235', () => {
+    const rec = computePayroll(baseInput({ config: CFG_HD235, he_so_bac: 2.34 }))
+    expect(rec.luong_co_so).toBe(2_530_000)
+  })
+
+  it('Tháng trước khi áp dụng (cấu hình chưa có mức) → NV 235 theo lương cơ sở như cũ', () => {
+    expect(mucLuongTinhLcb('235', { luong_co_so: 2_530_000, muc_luong_hd235: null })).toBe(2_530_000)
+    expect(mucLuongTinhLcb('235', { luong_co_so: 2_530_000 })).toBe(2_530_000)
+    expect(mucLuongTinhLcb('235', { luong_co_so: 2_530_000, muc_luong_hd235: 6_000_000 })).toBe(6_000_000)
   })
 })

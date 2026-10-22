@@ -1,0 +1,4 @@
+# File trong /assets có mã hash trong tên → cache dài hạn (v0.36)
+<IfModule mod_headers.c>
+  Header set Cache-Control "public, max-age=31536000, immutable"
+</IfModule>

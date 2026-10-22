@@ -13,6 +13,7 @@ dist.zip
 .env
 .env.local
 .env.*.local
+.env.deploy
 
 # Ghi chú nội bộ chứa secret (không commit)
 CLAUDE.md
@@ -36,3 +37,7 @@ Thumbs.db
 
 # OS / build local
 *.tsbuildinfo
+
+# Khoá tài khoản dịch vụ Google (đọc Google Sheets chấm công) — TUYỆT ĐỐI không commit
+secrets/
+*service-account*.json

@@ -12,6 +12,7 @@ import { useAuth } from '@/contexts/AuthContext'
 import { ORG, AUTHOR } from '@/lib/org'
 import { fmtVND } from '@/lib/utils'
 import { exportPayslipToPdf } from '@/lib/pdf'
+import { NGACH_HD235 } from '@/lib/payroll'
 import { SR_STATUS_LABEL, type SalaryRecord, type SalaryRecordStatus } from '@/lib/types'
 
 function StatusBadge({ status }: { status: SalaryRecordStatus }) {
@@ -235,7 +236,7 @@ function PayslipDetail({ r }: { r: SalaryRecord }) {
       <Card>
         <CardHeader className="pb-2"><CardTitle className="text-base">Thông số áp dụng</CardTitle></CardHeader>
         <CardContent className="text-sm space-y-1">
-          <Row label="Lương cơ sở" value={fmtVND(N(r.luong_co_so))} />
+          <Row label={r.ngach_code === NGACH_HD235 ? 'Mức lương HĐ 235' : 'Lương cơ sở'} value={fmtVND(N(r.luong_co_so))} />
           <Row label="LCB tháng" value={fmtVND(lcb_thang)} />
           <Row label="LCB ngày" value={fmtVND(N(r.lcb_ngay))} />
           <Row label="Cơ sở trích BH" value={fmtVND(N(r.co_so_trich))} />
@@ -247,7 +248,7 @@ function PayslipDetail({ r }: { r: SalaryRecord }) {
         <CardContent className="text-sm space-y-1">
           <Row label="Tiền PCCV + PCTN" value={fmtVND(N(r.tien_pccv_pctn))} />
           <Row label="Tiền lương theo công" value={fmtVND(N(r.tien_luong_ct))} />
-          <Row label="Thưởng" value={fmtVND(N(r.thuong))} />
+          <Row label="Thưởng (đã chi trước)" value={fmtVND(N(r.thuong))} />
           <Row label="Tổng chịu thuế" value={fmtVND(N(r.tong_chiu_thue))} bold />
         </CardContent>
       </Card>
