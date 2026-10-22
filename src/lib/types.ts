@@ -735,4 +735,6 @@ export interface AttendanceSyncConfig {
   enabled: boolean
   last_synced_at: string | null
   last_result: Record<string, unknown> | null
+  /** v0.37.1 — bật: máy tính chỉ qua mạng cơ quan + từ chối GPS sai số > 150 m */
+  strict_checkin: boolean
 }

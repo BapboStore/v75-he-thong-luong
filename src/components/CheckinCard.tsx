@@ -4,8 +4,9 @@
  * và đánh dấu hợp lệ; ghi theo tài khoản đăng nhập nên không điểm danh hộ.
  * v0.36: lượt hợp lệ tự ghi "X" vào chấm công ngày (trigger migration 031) —
  * thẻ hiện luôn ký hiệu công hôm nay.
- * v0.37: máy tính chỉ điểm danh qua mạng cơ quan (máy chủ kiểm IP); điện thoại
- * ngoài mạng cơ quan dùng GPS. Mỗi lượt gửi mã thiết bị để gắn cờ điểm danh hộ.
+ * v0.37: máy chủ kiểm IP mạng cơ quan trước, ngoài mạng dùng GPS; khi admin bật
+ * "kiểm soát chặt" thì máy tính chỉ điểm danh qua mạng cơ quan. Mỗi lượt gửi mã
+ * thiết bị để gắn cờ điểm danh hộ.
  */
 import { useCallback, useEffect, useState } from 'react'
 import { LogIn, LogOut, Loader2, MapPin } from 'lucide-react'
@@ -87,16 +88,13 @@ export function CheckinCard() {
   const doCheck = async (kind: 'in' | 'out') => {
     setBusy(kind); setMsg(null)
     const device = { id: getDeviceId(), kind: getDeviceKind() }
-    // Máy tính: không lấy GPS (không tin cậy) — máy chủ chỉ chấp nhận mạng cơ quan.
-    // Điện thoại: lấy GPS; nếu lỗi vẫn gửi để máy chủ thử khớp IP mạng cơ quan.
+    // Lấy GPS; nếu lỗi vẫn gửi để máy chủ thử khớp IP mạng cơ quan.
     let gpsErr: Error | null = null
     let pos: { lat: number; lng: number; accuracy: number } | null = null
-    if (device.kind === 'mobile') {
-      try {
-        const p = await getPosition()
-        pos = { lat: p.coords.latitude, lng: p.coords.longitude, accuracy: Math.round(p.coords.accuracy) }
-      } catch (e) { gpsErr = e instanceof Error ? e : new Error('Không lấy được vị trí GPS.') }
-    }
+    try {
+      const p = await getPosition()
+      pos = { lat: p.coords.latitude, lng: p.coords.longitude, accuracy: Math.round(p.coords.accuracy) }
+    } catch (e) { gpsErr = e instanceof Error ? e : new Error('Không lấy được vị trí GPS.') }
     try {
       const r = await checkIn(kind, pos, device)
       const where = r.via === 'ip' ? 'qua mạng cơ quan' : `cách trụ sở ${Math.round(r.distance_m ?? 0)} m`
@@ -162,7 +160,7 @@ export function CheckinCard() {
             ))}
           </div>
         ) : (
-          <p className="text-xs text-muted-foreground">Chưa điểm danh hôm nay. Bấm "Vào" khi tới cơ quan, "Ra" khi về. Trên máy tính chỉ điểm danh được khi dùng mạng cơ quan.</p>
+          <p className="text-xs text-muted-foreground">Chưa điểm danh hôm nay. Bấm "Vào" khi tới cơ quan, "Ra" khi về.</p>
         )}
       </CardContent>
     </Card>

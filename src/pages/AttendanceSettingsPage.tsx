@@ -15,7 +15,7 @@ import { Badge } from '@/components/ui/badge'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import {
-  deleteAttendanceSite, deleteHoliday, getMyPublicIp, listAttendanceSites, listHolidays, saveAttendanceSite, saveHoliday,
+  deleteAttendanceSite, deleteHoliday, getAttendanceSyncConfig, getMyPublicIp, listAttendanceSites, listHolidays, saveAttendanceSite, saveHoliday, updateAttendanceSyncConfig,
 } from '@/lib/api'
 import type { AttendanceHoliday, AttendanceSite } from '@/lib/types'
 
@@ -23,6 +23,7 @@ const errMsg = (e: unknown, f: string) => (e instanceof Error ? e.message : (e a
 
 export default function AttendanceSettingsPage() {
   const [sites, setSites] = useState<AttendanceSite[]>([])
+  const [strict, setStrict] = useState(false)
   const [holidays, setHolidays] = useState<AttendanceHoliday[]>([])
   const [year, setYear] = useState(new Date().getFullYear())
   const [busy, setBusy] = useState<string | null>(null)
@@ -34,8 +35,10 @@ export default function AttendanceSettingsPage() {
   const load = useCallback(async () => {
     setError(null)
     try {
-      const [s, h] = await Promise.all([listAttendanceSites(), listHolidays(`${year}-01-01`, `${year}-12-31`)])
-      setSites(s); setHolidays(h)
+      const [s, h, cfg] = await Promise.all([
+        listAttendanceSites(), listHolidays(`${year}-01-01`, `${year}-12-31`), getAttendanceSyncConfig(),
+      ])
+      setSites(s); setHolidays(h); setStrict(!!cfg?.strict_checkin)
     } catch (err) {
       setError(errMsg(err, 'Không tải được cấu hình.'))
     }
@@ -84,10 +87,25 @@ export default function AttendanceSettingsPage() {
         <CardHeader className="pb-2"><CardTitle className="text-base flex items-center gap-2"><MapPin className="h-4 w-4" /> Địa điểm điểm danh hợp lệ</CardTitle></CardHeader>
         <CardContent className="space-y-3">
           <p className="text-xs text-muted-foreground">
-            Điểm danh hợp lệ khi đang dùng <strong>mạng cơ quan</strong> (IP khai dưới mỗi trụ sở) hoặc khi GPS điện thoại cách trụ sở GẦN NHẤT ≤ bán kính (sai số GPS ≤ 150 m).
-            <strong> Máy tính chỉ điểm danh được qua mạng cơ quan.</strong> Lấy đúng toạ độ: đứng tại trụ sở, bấm "Vị trí hiện tại".
-            Lấy IP: ngồi máy dùng mạng của trụ sở đó, bấm "Thêm IP mạng đang dùng" rồi Lưu.
+            Điểm danh hợp lệ khi đang dùng <strong>mạng cơ quan</strong> (IP khai dưới mỗi trụ sở) hoặc khi GPS cách trụ sở GẦN NHẤT ≤ bán kính.
+            Lấy đúng toạ độ: đứng tại trụ sở, bấm "Vị trí hiện tại". Lấy IP: ngồi máy dùng mạng của trụ sở đó, bấm "Thêm IP mạng đang dùng" rồi Lưu.
           </p>
+          <label className="flex items-start gap-2 rounded-md border bg-muted/40 p-2 text-sm">
+            <input type="checkbox" className="mt-1" checked={strict} disabled={busy === 'strict'}
+              onChange={e => {
+                const on = e.target.checked
+                run('strict', async () => {
+                  await updateAttendanceSyncConfig({ strict_checkin: on })
+                  return on ? 'Đã BẬT kiểm soát chặt.' : 'Đã TẮT kiểm soát chặt.'
+                })
+              }} />
+            <span>
+              <strong>Kiểm soát chặt</strong> — máy tính chỉ điểm danh được qua mạng cơ quan; điện thoại bị từ chối nếu sai số GPS &gt; 150 m.
+              <span className="block text-xs text-muted-foreground">
+                Tắt: máy tính và điện thoại đều điểm danh bằng GPS như trước. Mã thiết bị và cờ cảnh báo (cùng máy / máy mới) vẫn ghi ở cả hai chế độ.
+              </span>
+            </span>
+          </label>
           {sites.map(s => (
             <SiteRow key={s.id} site={s} busy={busy === s.id}
               onSave={v => run(s.id, async () => { await saveAttendanceSite(v); return `Đã lưu "${v.name}".` })}
@@ -227,7 +245,7 @@ function SiteRow({ site, busy, onSave, onDelete }: {
       </div>
       {badIp && <p className="text-xs text-destructive">IP không hợp lệ: {badIp}</p>}
       {ipErr && <p className="text-xs text-destructive">{ipErr}</p>}
-      {ips.length === 0 && <p className="text-xs text-amber-600">Chưa khai IP — máy tính sẽ KHÔNG điểm danh được tại trụ sở này.</p>}
+      {ips.length === 0 && <p className="text-xs text-amber-600">Chưa khai IP — khi bật kiểm soát chặt, máy tính sẽ KHÔNG điểm danh được tại trụ sở này.</p>}
     </div>
   )
 }

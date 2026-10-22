@@ -1,7 +1,7 @@
 {
   "name": "v75-he-thong-luong",
   "private": true,
-  "version": "0.37.0",
+  "version": "0.37.1",
   "type": "module",
   "description": "Hệ thống Quản lý Tiền lương V75 – Vite + React + TS + Supabase + Netlify",
   "author": "Đàm Mạnh Cường",

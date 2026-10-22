@@ -2113,7 +2113,7 @@ export async function getAttendanceSyncConfig(): Promise<AttendanceSyncConfig | 
 }
 
 export async function updateAttendanceSyncConfig(
-  patch: Partial<Pick<AttendanceSyncConfig, 'spreadsheet_id' | 'sheet_name' | 'enabled'>>,
+  patch: Partial<Pick<AttendanceSyncConfig, 'spreadsheet_id' | 'sheet_name' | 'enabled' | 'strict_checkin'>>,
 ): Promise<void> {
   const { error } = await supabase.from('attendance_sync_config').update(patch).eq('id', 1)
   if (error) throw error
