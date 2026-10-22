@@ -678,6 +678,8 @@ export interface AttendanceSite {
   lat: number
   lng: number
   radius_m: number
+  /** IP công cộng mạng cơ quan — điểm danh từ các IP này hợp lệ không cần GPS (v0.37). */
+  allowed_ips: string[]
   is_active: boolean
   created_at: string
 }
@@ -705,6 +707,13 @@ export interface AttendanceCheckin {
   raw_name: string | null
   raw_email: string | null
   raw_unit: string | null
+  device_id: string | null
+  device_kind: 'mobile' | 'desktop' | null
+  client_ip: string | null
+  via: 'gps' | 'ip' | null
+  /** 'shared_device' | 'new_device' (v0.37) */
+  flags: string[]
+  shared_with: string[]
   created_at: string
 }
 

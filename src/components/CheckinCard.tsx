@@ -4,6 +4,8 @@
  * và đánh dấu hợp lệ; ghi theo tài khoản đăng nhập nên không điểm danh hộ.
  * v0.36: lượt hợp lệ tự ghi "X" vào chấm công ngày (trigger migration 031) —
  * thẻ hiện luôn ký hiệu công hôm nay.
+ * v0.37: máy tính chỉ điểm danh qua mạng cơ quan (máy chủ kiểm IP); điện thoại
+ * ngoài mạng cơ quan dùng GPS. Mỗi lượt gửi mã thiết bị để gắn cờ điểm danh hộ.
  */
 import { useCallback, useEffect, useState } from 'react'
 import { LogIn, LogOut, Loader2, MapPin } from 'lucide-react'
@@ -23,6 +25,29 @@ const fmtTime = (iso: string) =>
   new Date(iso).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Ho_Chi_Minh' })
 
 const KIND_LABEL: Record<string, string> = { in: 'Vào', out: 'Ra', form: 'Form (cũ)' }
+
+const DEVICE_KEY = 'v75_device_id'
+let sessionDeviceId: string | null = null
+
+/** Mã ngẫu nhiên gắn với trình duyệt này (localStorage) — không chứa thông tin cá nhân. */
+function getDeviceId(): string {
+  try {
+    let id = localStorage.getItem(DEVICE_KEY)
+    if (!id) { id = crypto.randomUUID(); localStorage.setItem(DEVICE_KEY, id) }
+    return id
+  } catch {
+    sessionDeviceId ??= crypto.randomUUID()
+    return sessionDeviceId
+  }
+}
+
+function getDeviceKind(): 'mobile' | 'desktop' {
+  const ua = navigator.userAgent
+  if (/Android|iPhone|iPad|iPod|Mobile/i.test(ua)) return 'mobile'
+  if (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) return 'mobile' // iPadOS báo là Mac
+  const uad = (navigator as Navigator & { userAgentData?: { mobile?: boolean } }).userAgentData
+  return uad?.mobile ? 'mobile' : 'desktop'
+}
 
 function getPosition(): Promise<GeolocationPosition> {
   return new Promise((resolve, reject) => {
@@ -61,15 +86,29 @@ export function CheckinCard() {
 
   const doCheck = async (kind: 'in' | 'out') => {
     setBusy(kind); setMsg(null)
+    const device = { id: getDeviceId(), kind: getDeviceKind() }
+    // Máy tính: không lấy GPS (không tin cậy) — máy chủ chỉ chấp nhận mạng cơ quan.
+    // Điện thoại: lấy GPS; nếu lỗi vẫn gửi để máy chủ thử khớp IP mạng cơ quan.
+    let gpsErr: Error | null = null
+    let pos: { lat: number; lng: number; accuracy: number } | null = null
+    if (device.kind === 'mobile') {
+      try {
+        const p = await getPosition()
+        pos = { lat: p.coords.latitude, lng: p.coords.longitude, accuracy: Math.round(p.coords.accuracy) }
+      } catch (e) { gpsErr = e instanceof Error ? e : new Error('Không lấy được vị trí GPS.') }
+    }
     try {
-      const pos = await getPosition()
-      const r = await checkIn(kind, pos.coords.latitude, pos.coords.longitude, Math.round(pos.coords.accuracy))
+      const r = await checkIn(kind, pos, device)
+      const where = r.via === 'ip' ? 'qua mạng cơ quan' : `cách trụ sở ${Math.round(r.distance_m ?? 0)} m`
       setMsg(r.is_valid
-        ? { tone: 'ok', text: `Đã điểm danh ${KIND_LABEL[kind].toLowerCase()} lúc ${fmtTime(r.checked_at)} — cách trụ sở ${Math.round(r.distance_m ?? 0)} m. Đã ghi vào bảng chấm công hôm nay.` }
-        : { tone: 'warn', text: `Đã ghi nhận lúc ${fmtTime(r.checked_at)} nhưng NGOÀI phạm vi trụ sở (cách ${Math.round(r.distance_m ?? 0)} m, sai số GPS ±${Math.round(pos.coords.accuracy)} m). Chưa tính công — trưởng phòng sẽ xem xét.` })
+        ? { tone: 'ok', text: `Đã điểm danh ${KIND_LABEL[kind].toLowerCase()} lúc ${fmtTime(r.checked_at)} — ${where}. Đã ghi vào bảng chấm công hôm nay.` }
+        : { tone: 'warn', text: `Đã ghi nhận lúc ${fmtTime(r.checked_at)} nhưng NGOÀI phạm vi trụ sở (cách ${Math.round(r.distance_m ?? 0)} m, sai số GPS ±${pos?.accuracy ?? '?'} m). Chưa tính công — trưởng phòng sẽ xem xét.` })
       await load()
     } catch (e) {
-      setMsg({ tone: 'err', text: e instanceof Error ? e.message : 'Không điểm danh được.' })
+      const serverMsg = e instanceof Error ? e.message : (e as { message?: string })?.message
+      // Máy chủ báo thiếu GPS mà điện thoại đã lỗi GPS → lỗi GPS dễ hiểu hơn
+      const text = gpsErr && (!serverMsg || /GPS/.test(serverMsg)) ? gpsErr.message : serverMsg ?? 'Không điểm danh được.'
+      setMsg({ tone: 'err', text })
     } finally {
       setBusy(null)
     }
@@ -116,13 +155,14 @@ export function CheckinCard() {
         {items.length > 0 ? (
           <div className="flex flex-wrap gap-2">
             {items.map(i => (
-              <Badge key={i.id} variant={i.is_valid ? 'success' : 'warning'} title={i.distance_m != null ? `Cách trụ sở ${Math.round(i.distance_m)} m` : undefined}>
+              <Badge key={i.id} variant={i.is_valid ? 'success' : 'warning'}
+                title={i.via === 'ip' ? 'Qua mạng cơ quan' : i.distance_m != null ? `Cách trụ sở ${Math.round(i.distance_m)} m` : undefined}>
                 {KIND_LABEL[i.kind]} {fmtTime(i.checked_at)}{i.is_valid ? '' : ' · ngoài phạm vi'}
               </Badge>
             ))}
           </div>
         ) : (
-          <p className="text-xs text-muted-foreground">Chưa điểm danh hôm nay. Bấm "Vào" khi tới cơ quan, "Ra" khi về.</p>
+          <p className="text-xs text-muted-foreground">Chưa điểm danh hôm nay. Bấm "Vào" khi tới cơ quan, "Ra" khi về. Trên máy tính chỉ điểm danh được khi dùng mạng cơ quan.</p>
         )}
       </CardContent>
     </Card>

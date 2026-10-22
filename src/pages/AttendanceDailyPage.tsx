@@ -58,6 +58,10 @@ function todayVN(): string {
 const fmtTime = (iso: string | null) => (iso
   ? new Date(iso).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Ho_Chi_Minh' })
   : '')
+// Đường kẻ lưới đậm hơn mặc định (border token quá nhạt để dò ô theo hàng/cột);
+// vạch dày sau Chủ nhật để tách tuần.
+const GRID = 'border-slate-300 dark:border-slate-600'
+const weekSep = (wd: number) => (wd === 0 ? 'border-r-2 border-r-slate-500 dark:border-r-slate-400' : '')
 const errMsg = (e: unknown, f: string) => (e instanceof Error ? e.message : (e as { message?: string })?.message ?? f)
 
 export default function AttendanceDailyPage() {
@@ -310,23 +314,26 @@ export default function AttendanceDailyPage() {
           <span className="ml-auto flex items-center gap-3 text-[11px] text-muted-foreground">
             <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-green-500" /> có điểm danh hợp lệ</span>
             <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-amber-500" /> điểm danh ngoài phạm vi</span>
+            <span className="flex items-center gap-1"><span className="h-0 w-0 border-b-[7px] border-r-[7px] border-b-red-600 border-r-transparent" /> cùng máy với người khác</span>
+            <span className="flex items-center gap-1"><span className="h-0 w-0 border-b-[7px] border-r-[7px] border-b-violet-500 border-r-transparent" /> thiết bị mới</span>
           </span>
         </div>
       )}
 
-      <div className="overflow-x-auto rounded-md border">
-        <table className="w-max min-w-full border-collapse text-xs">
+      <div className="max-h-[75vh] overflow-auto rounded-md border border-slate-400 dark:border-slate-500">
+        <table className="w-max min-w-full border-separate border-spacing-0 text-xs">
           <thead>
-            <tr className="bg-muted/60">
-              <th className="sticky left-0 z-10 min-w-[170px] border-b border-r bg-muted px-2 py-1.5 text-left font-semibold">Họ tên</th>
+            <tr>
+              <th className={cn('sticky left-0 top-0 z-30 min-w-[170px] border-b-2 border-r-2 bg-muted px-2 py-1.5 text-left font-semibold', GRID, 'border-b-slate-500 border-r-slate-500 dark:border-b-slate-400 dark:border-r-slate-400')}>Họ tên</th>
               {days.map(d => (
                 <th
                   key={d.iso}
                   onClick={() => mode === 'code' && paintColumn(d.iso)}
                   title={d.holiday ? `${d.holiday} — bấm để áp ký hiệu cho cả cột` : 'Bấm để áp ký hiệu cho cả cột'}
                   className={cn(
-                    'w-9 cursor-pointer border-b border-r px-0.5 py-1 text-center font-medium',
-                    d.holiday ? 'bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-300' : d.weekend && 'bg-muted text-muted-foreground',
+                    'sticky top-0 z-20 w-10 cursor-pointer border-b-2 border-r px-0.5 py-1 text-center font-medium',
+                    GRID, 'border-b-slate-500 dark:border-b-slate-400', weekSep(d.weekday),
+                    d.holiday ? 'bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-300' : d.weekend ? 'bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-300' : 'bg-muted',
                   )}
                 >
                   <div>{d.day}</div>
@@ -334,7 +341,7 @@ export default function AttendanceDailyPage() {
                 </th>
               ))}
               {sumFields.map(f => (
-                <th key={f} className="border-b border-r bg-primary/5 px-1.5 py-1 text-center font-semibold whitespace-nowrap">{FIELD_SHORT[f] ?? f}</th>
+                <th key={f} className={cn('sticky top-0 z-20 border-b-2 border-r bg-sky-50 px-1.5 py-1 text-center font-semibold whitespace-nowrap dark:bg-sky-950', GRID, 'border-b-slate-500 dark:border-b-slate-400')}>{FIELD_SHORT[f] ?? f}</th>
               ))}
             </tr>
           </thead>
@@ -342,11 +349,14 @@ export default function AttendanceDailyPage() {
             {emps.length === 0 && (
               <tr><td colSpan={days.length + sumFields.length + 1} className="p-6 text-center text-muted-foreground">Phòng chưa có nhân viên đang làm việc.</td></tr>
             )}
-            {emps.map(e => {
+            {emps.map((e, i) => {
               const sum = summaries.get(e.id) ?? {}
+              const zebra = i % 2 === 1 ? 'bg-slate-50 dark:bg-slate-900/60' : 'bg-background'
               return (
-                <tr key={e.id} className="hover:bg-accent/30">
-                  <td className="sticky left-0 z-10 border-b border-r bg-background px-2 py-1 font-medium whitespace-nowrap">{e.ho_ten}</td>
+                <tr key={e.id} className="group">
+                  <td className={cn('sticky left-0 z-10 border-b border-r-2 px-2 py-1 font-medium whitespace-nowrap group-hover:bg-sky-100 dark:group-hover:bg-sky-900/60', GRID, 'border-r-slate-500 dark:border-r-slate-400', zebra)}>
+                    <span className="mr-1.5 inline-block w-5 text-right text-[10px] font-normal text-muted-foreground">{i + 1}</span>{e.ho_ten}
+                  </td>
                   {days.map(d => {
                     const key = `${e.id}|${d.iso}`
                     const c = cells.get(key)
@@ -355,14 +365,17 @@ export default function AttendanceDailyPage() {
                     const tip = [
                       d.holiday ? `Lễ: ${d.holiday}` : '',
                       p ? `Điểm danh: ${fmtTime(p.first)}${p.last && p.last !== p.first ? ` → ${fmtTime(p.last)}` : ''}${p.valid ? '' : ' (ngoài phạm vi)'}` : '',
+                      p?.sharedWith.length ? `⚠ Cùng thiết bị điểm danh cho: ${p.sharedWith.join(', ')}` : '',
+                      p?.newDevice ? '⚠ Điểm danh từ thiết bị mới' : '',
                       def ? def.label : '',
                     ].filter(Boolean).join(' · ')
                     return (
                       <td
                         key={d.iso} title={tip || undefined}
                         className={cn(
-                          'relative h-8 border-b border-r p-0 text-center',
-                          d.holiday ? 'bg-red-50 dark:bg-red-950/40' : d.weekend && 'bg-muted/50',
+                          'relative h-9 border-b border-r p-0 text-center group-hover:bg-sky-50 dark:group-hover:bg-sky-950/40',
+                          GRID, weekSep(d.weekday),
+                          d.holiday ? 'bg-red-50 dark:bg-red-950/40' : d.weekend ? 'bg-slate-100 dark:bg-slate-800/70' : zebra,
                           dirty.has(key) && 'outline outline-1 -outline-offset-1 outline-primary/60',
                         )}
                       >
@@ -384,11 +397,17 @@ export default function AttendanceDailyPage() {
                         {p && (
                           <span className={cn('pointer-events-none absolute right-0.5 top-0.5 h-1.5 w-1.5 rounded-full', p.valid ? 'bg-green-500' : 'bg-amber-500')} />
                         )}
+                        {p && (p.sharedWith.length > 0 || p.newDevice) && (
+                          <span className={cn(
+                            'pointer-events-none absolute bottom-0 left-0 h-0 w-0 border-b-[7px] border-r-[7px] border-r-transparent',
+                            p.sharedWith.length ? 'border-b-red-600' : 'border-b-violet-500',
+                          )} />
+                        )}
                       </td>
                     )
                   })}
                   {sumFields.map(f => (
-                    <td key={f} className="border-b border-r bg-primary/5 px-1.5 text-center font-mono tabular-nums">
+                    <td key={f} className={cn('border-b border-r bg-sky-50/70 px-1.5 text-center font-mono tabular-nums dark:bg-sky-950/40', GRID)}>
                       {sum[f] ? sum[f] : <span className="text-muted-foreground">·</span>}
                     </td>
                   ))}

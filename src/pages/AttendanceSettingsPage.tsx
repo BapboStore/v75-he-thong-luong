@@ -4,16 +4,18 @@
  *  2. Ngày lễ Tết (Tết Nguyên đán, Giỗ Tổ, nghỉ bù… khai báo theo năm).
  * Điểm danh chỉ qua app theo tài khoản đăng nhập (v0.36 — bỏ Google Form/Excel);
  * lượt hợp lệ tự ghi "X" vào chấm công ngày (trigger migration 031).
+ * v0.37 (migration 033): mỗi trụ sở khai IP công cộng mạng cơ quan — máy tính
+ * chỉ điểm danh được từ các IP này; điện thoại ở mạng cơ quan cũng hợp lệ không cần GPS.
  */
 import { useCallback, useEffect, useState } from 'react'
-import { CalendarDays, Crosshair, Loader2, MapPin, Plus, Save, Trash2 } from 'lucide-react'
+import { CalendarDays, Crosshair, Loader2, MapPin, Network, Plus, Save, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import {
-  deleteAttendanceSite, deleteHoliday, listAttendanceSites, listHolidays, saveAttendanceSite, saveHoliday,
+  deleteAttendanceSite, deleteHoliday, getMyPublicIp, listAttendanceSites, listHolidays, saveAttendanceSite, saveHoliday,
 } from '@/lib/api'
 import type { AttendanceHoliday, AttendanceSite } from '@/lib/types'
 
@@ -81,7 +83,11 @@ export default function AttendanceSettingsPage() {
       <Card>
         <CardHeader className="pb-2"><CardTitle className="text-base flex items-center gap-2"><MapPin className="h-4 w-4" /> Địa điểm điểm danh hợp lệ</CardTitle></CardHeader>
         <CardContent className="space-y-3">
-          <p className="text-xs text-muted-foreground">Điểm danh hợp lệ khi khoảng cách tới trụ sở GẦN NHẤT ≤ bán kính. Muốn lấy đúng toạ độ: đứng tại trụ sở, bấm "Vị trí hiện tại".</p>
+          <p className="text-xs text-muted-foreground">
+            Điểm danh hợp lệ khi đang dùng <strong>mạng cơ quan</strong> (IP khai dưới mỗi trụ sở) hoặc khi GPS điện thoại cách trụ sở GẦN NHẤT ≤ bán kính (sai số GPS ≤ 150 m).
+            <strong> Máy tính chỉ điểm danh được qua mạng cơ quan.</strong> Lấy đúng toạ độ: đứng tại trụ sở, bấm "Vị trí hiện tại".
+            Lấy IP: ngồi máy dùng mạng của trụ sở đó, bấm "Thêm IP mạng đang dùng" rồi Lưu.
+          </p>
           {sites.map(s => (
             <SiteRow key={s.id} site={s} busy={busy === s.id}
               onSave={v => run(s.id, async () => { await saveAttendanceSite(v); return `Đã lưu "${v.name}".` })}
@@ -154,6 +160,15 @@ export default function AttendanceSettingsPage() {
   )
 }
 
+/** IPv6 mỗi máy một địa chỉ (tự đổi) — khai cả dải /64 của mạng cơ quan. */
+function ipv6Prefix64(ip: string): string {
+  const [head, tail = ''] = ip.split('::')
+  const h = head ? head.split(':') : []
+  const t = tail ? tail.split(':') : []
+  const full = ip.includes('::') ? [...h, ...Array(8 - h.length - t.length).fill('0'), ...t] : h
+  return `${full.slice(0, 4).map(x => x.replace(/^0+(?=.)/, '')).join(':')}::/64`
+}
+
 function SiteRow({ site, busy, onSave, onDelete }: {
   site: AttendanceSite
   busy: boolean
@@ -161,7 +176,28 @@ function SiteRow({ site, busy, onSave, onDelete }: {
   onDelete: () => void
 }) {
   const [v, setV] = useState({ ...site })
+  const [ipText, setIpText] = useState((site.allowed_ips ?? []).join(', '))
+  const [ipBusy, setIpBusy] = useState(false)
+  const [ipErr, setIpErr] = useState<string | null>(null)
+  const ips = ipText.split(/[\s,;]+/).map(x => x.trim()).filter(Boolean)
+  const badIp = ips.find(x => !/^(\d{1,3}\.){3}\d{1,3}(\/\d{1,2})?$|^[0-9a-f:]+(\/\d{1,3})?$/i.test(x))
+
+  const addCurrentIp = async () => {
+    setIpBusy(true); setIpErr(null)
+    try {
+      const ip = await getMyPublicIp()
+      if (!ip) throw new Error('Máy chủ không xác định được IP của bạn.')
+      const entry = ip.includes(':') ? ipv6Prefix64(ip) : ip
+      if (!ips.includes(entry)) setIpText([...ips, entry].join(', '))
+    } catch (e) {
+      setIpErr(errMsg(e, 'Không lấy được IP.'))
+    } finally {
+      setIpBusy(false)
+    }
+  }
+
   return (
+    <div className="space-y-2 rounded-md border p-2">
     <div className="grid grid-cols-2 items-center gap-2 sm:grid-cols-7">
       <Input className="col-span-2" value={v.name} onChange={e => setV({ ...v, name: e.target.value })} />
       <Input value={v.lat} onChange={e => setV({ ...v, lat: Number(e.target.value) })} type="number" step="0.000001" aria-label="Vĩ độ" />
@@ -173,13 +209,25 @@ function SiteRow({ site, busy, onSave, onDelete }: {
       <div className="flex gap-1">
         <a className="inline-flex h-9 items-center px-1 text-xs text-primary hover:underline" target="_blank" rel="noreferrer"
           href={`https://www.google.com/maps?q=${v.lat},${v.lng}`}>Bản đồ</a>
-        <Button size="icon" variant="outline" className="h-9 w-9" onClick={() => onSave(v)} disabled={busy} title="Lưu">
+        <Button size="icon" variant="outline" className="h-9 w-9" onClick={() => onSave({ ...v, allowed_ips: ips })} disabled={busy || !!badIp} title="Lưu">
           {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
         </Button>
         <Button size="icon" variant="outline" className="h-9 w-9" onClick={onDelete} disabled={busy} title="Xoá">
           <Trash2 className="h-4 w-4 text-destructive" />
         </Button>
       </div>
+    </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <Network className="h-4 w-4 text-muted-foreground" />
+        <Input className="min-w-[220px] flex-1" value={ipText} onChange={e => setIpText(e.target.value)}
+          placeholder="IP/dải mạng cơ quan, cách nhau dấu phẩy (VD 113.190.12.34, 2402:800:1:2::/64)" aria-label="IP mạng cơ quan" />
+        <Button type="button" size="sm" variant="outline" onClick={addCurrentIp} disabled={ipBusy}>
+          {ipBusy ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Plus className="mr-1.5 h-4 w-4" />} Thêm IP mạng đang dùng
+        </Button>
+      </div>
+      {badIp && <p className="text-xs text-destructive">IP không hợp lệ: {badIp}</p>}
+      {ipErr && <p className="text-xs text-destructive">{ipErr}</p>}
+      {ips.length === 0 && <p className="text-xs text-amber-600">Chưa khai IP — máy tính sẽ KHÔNG điểm danh được tại trụ sở này.</p>}
     </div>
   )
 }

@@ -121,10 +121,20 @@ export function summarizeDaily(khoi: Khoi, cells: DailyCell[], holidays: Map<str
 
 // ─── Tự điền từ điểm danh + nghỉ phép + lịch lễ ──────────────────────────────
 
-export interface CheckinLite { employee_id: string | null; ngay: string; checked_at: string; kind: string; is_valid: boolean }
+export interface CheckinLite {
+  employee_id: string | null; ngay: string; checked_at: string; kind: string; is_valid: boolean
+  /** v0.37 — cờ chống điểm danh hộ + NV dùng chung thiết bị */
+  flags?: string[]; shared_with?: string[]
+}
 export interface LeaveLite { employee_id: string; type: string; from_date: string; to_date: string; status: string }
 
-export interface DayPresence { first: string | null; last: string | null; valid: boolean; count: number }
+export interface DayPresence {
+  first: string | null; last: string | null; valid: boolean; count: number
+  /** Cùng thiết bị điểm danh cho NV khác trong ngày → tên các NV đó */
+  sharedWith: string[]
+  /** Điểm danh từ thiết bị chưa từng dùng */
+  newDevice: boolean
+}
 
 /** Gom điểm danh theo NV + ngày: giờ đến sớm nhất, giờ về muộn nhất, có lượt hợp lệ không. */
 export function groupCheckins(checkins: CheckinLite[]): Map<string, DayPresence> {
@@ -132,8 +142,10 @@ export function groupCheckins(checkins: CheckinLite[]): Map<string, DayPresence>
   for (const c of checkins) {
     if (!c.employee_id) continue
     const k = `${c.employee_id}|${c.ngay}`
-    const p = m.get(k) ?? { first: null, last: null, valid: false, count: 0 }
+    const p = m.get(k) ?? { first: null, last: null, valid: false, count: 0, sharedWith: [], newDevice: false }
     p.count++
+    if (c.flags?.includes('new_device')) p.newDevice = true
+    for (const n of c.shared_with ?? []) if (!p.sharedWith.includes(n)) p.sharedWith.push(n)
     p.valid = p.valid || c.is_valid
     if (!p.first || c.checked_at < p.first) p.first = c.checked_at
     if (!p.last || c.checked_at > p.last) p.last = c.checked_at

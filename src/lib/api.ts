@@ -1958,7 +1958,10 @@ export async function listAttendanceSites(): Promise<AttendanceSite[]> {
 export async function saveAttendanceSite(
   s: Partial<AttendanceSite> & Pick<AttendanceSite, 'name' | 'lat' | 'lng' | 'radius_m'>,
 ): Promise<void> {
-  const payload = { name: s.name, lat: s.lat, lng: s.lng, radius_m: s.radius_m, is_active: s.is_active ?? true }
+  const payload = {
+    name: s.name, lat: s.lat, lng: s.lng, radius_m: s.radius_m, is_active: s.is_active ?? true,
+    allowed_ips: s.allowed_ips ?? [],
+  }
   const { error } = s.id
     ? await supabase.from('attendance_sites').update(payload).eq('id', s.id)
     : await supabase.from('attendance_sites').insert(payload)
@@ -1968,6 +1971,13 @@ export async function saveAttendanceSite(
 export async function deleteAttendanceSite(id: string): Promise<void> {
   const { error } = await supabase.from('attendance_sites').delete().eq('id', id)
   if (error) throw error
+}
+
+/** IP công cộng mà máy chủ nhìn thấy cho thiết bị đang dùng — để khai báo IP mạng cơ quan. */
+export async function getMyPublicIp(): Promise<string | null> {
+  const { data, error } = await supabase.rpc('attendance_my_ip')
+  if (error) throw error
+  return (data as string | null) ?? null
 }
 
 export async function listHolidays(from?: string, to?: string): Promise<AttendanceHoliday[]> {
@@ -1989,10 +1999,18 @@ export async function deleteHoliday(ngay: string): Promise<void> {
   if (error) throw error
 }
 
-/** NV điểm danh — máy chủ tự tính khoảng cách tới trụ sở gần nhất + hợp lệ hay không. */
-export async function checkIn(kind: 'in' | 'out', lat: number, lng: number, accuracy: number | null): Promise<AttendanceCheckin> {
+/**
+ * NV điểm danh — máy chủ kiểm IP mạng cơ quan trước, không khớp thì dùng GPS
+ * (máy tính bắt buộc mạng cơ quan); ghi mã thiết bị để gắn cờ điểm danh hộ.
+ */
+export async function checkIn(
+  kind: 'in' | 'out',
+  pos: { lat: number; lng: number; accuracy: number } | null,
+  device: { id: string; kind: 'mobile' | 'desktop' },
+): Promise<AttendanceCheckin> {
   const { data, error } = await supabase.rpc('attendance_check_in', {
-    p_kind: kind, p_lat: lat, p_lng: lng, p_accuracy: accuracy,
+    p_kind: kind, p_lat: pos?.lat ?? null, p_lng: pos?.lng ?? null, p_accuracy: pos?.accuracy ?? null,
+    p_device_id: device.id, p_device_kind: device.kind,
   })
   if (error) throw error
   return data as AttendanceCheckin
