@@ -18,9 +18,10 @@ import {
 } from '@/components/ui/dialog'
 import {
   deleteSalaryRecords, getActiveSalaryConfig, listAttendanceDriver, listAttendanceOffice,
-  listAttendanceSecurity, listAttendanceTechnician, listDepartments, listEmployees,
+  listAttendanceSecurity, listAttendanceTechnician, listDeptHistory, listDepartments, listEmployees,
   listSalaryGrades, listSalaryRecords, setSalaryRecordsStatus, upsertSalaryRecords,
 } from '@/lib/api'
+import { buildDeptIndex, deptOfMonth, employeesOfDeptInMonth, type DeptIndex } from '@/lib/deptHistory'
 import { useAuth } from '@/contexts/AuthContext'
 import { fmtVND } from '@/lib/utils'
 import {
@@ -70,6 +71,7 @@ export default function SalaryPage() {
   const { profile, hasRole } = useAuth()
   const [departments, setDepartments] = useState<Department[]>([])
   const [employees, setEmployees] = useState<EmployeeFull[]>([])
+  const [deptIndex, setDeptIndex] = useState<DeptIndex>(new Map())
   const [grades, setGrades] = useState<SalaryGrade[]>([])
   const [config, setConfig] = useState<SalaryConfig | null>(null)
   const [records, setRecords] = useState<SalaryRecord[]>([])
@@ -105,13 +107,16 @@ export default function SalaryPage() {
   useEffect(() => {
     (async () => {
       try {
-        const [d, e, g] = await Promise.all([
+        // Mọi NV + lịch sử công tác: tháng cũ vẫn thấy NV đã chuyển phòng / đã nghỉ (v0.39)
+        const [d, e, g, h] = await Promise.all([
           listDepartments(),
-          listEmployees({ status: 'dang_lam_viec' }),
+          listEmployees({}),
           listSalaryGrades(),
+          listDeptHistory(),
         ])
         setDepartments(d)
         setEmployees(e)
+        setDeptIndex(buildDeptIndex(h))
         setGrades(g)
         if (lockedDept) setDeptId(lockedDept)
         else if (d.length > 0 && !deptId) setDeptId(d[0].id)
@@ -166,8 +171,8 @@ export default function SalaryPage() {
   }, [deptId, monthYear])
 
   const empOfDept = useMemo(
-    () => employees.filter(e => !deptId || e.department_id === deptId),
-    [employees, deptId],
+    () => employeesOfDeptInMonth(employees, deptIndex, deptId, monthYear),
+    [employees, deptIndex, deptId, monthYear],
   )
 
   // Map nhanh ngạch+bậc → he_so
@@ -230,7 +235,7 @@ export default function SalaryPage() {
     } catch { /* attendance giữ null */ }
     return computePayroll({
       employee: emp,
-      department: departments.find(d => d.id === emp.department_id) ?? null,
+      department: departments.find(d => d.id === (deptOfMonth(deptIndex, emp, monthYear) ?? deptId)) ?? null,
       config,
       attendance,
       khoi,
@@ -297,7 +302,8 @@ export default function SalaryPage() {
         recs.push({
           ...row,
           id: existed?.id,
-          department_id: emp.department_id ?? deptId,
+          // Phòng của THÁNG tính lương (không phải phòng hiện tại) — v0.39
+          department_id: deptOfMonth(deptIndex, emp, monthYear) ?? deptId,
           status: asPending ? 'pending' : 'draft',
         })
       }

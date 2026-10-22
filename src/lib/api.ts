@@ -19,6 +19,7 @@ import type {
   AttendanceHoliday,
   AttendanceSite,
   AttendanceSyncConfig,
+  EmployeeDeptHistory,
   RemoteReason,
   AttendanceDriver,
   AttendanceOffice,
@@ -182,6 +183,28 @@ export async function updateEmployee(id: string, patch: Partial<EmployeeFull>): 
   if (error) throw error
   // v0.4.0: audit đã do trigger `trg_audit_employees` ghi tự động
   return data as EmployeeFull
+}
+
+/** Lịch sử công tác — RLS: admin xem hết, TP xem mốc thuộc phòng mình, NV xem của mình. */
+export async function listDeptHistory(employeeId?: string): Promise<EmployeeDeptHistory[]> {
+  let q = supabase.from('employee_dept_history').select('*').order('from_month')
+  if (employeeId) q = q.eq('employee_id', employeeId)
+  const { data, error } = await q
+  if (error) throw error
+  return (data ?? []) as EmployeeDeptHistory[]
+}
+
+/** Chuyển công tác có hiệu lực từ tháng fromMonth ('YYYY-MM') — lùi về quá khứ hoặc hẹn tháng sau đều được. */
+export async function transferEmployee(employeeId: string, departmentId: string, fromMonth: string, note?: string): Promise<void> {
+  const { error } = await supabase.rpc('employee_transfer', {
+    p_emp: employeeId, p_dept: departmentId, p_from_month: `${fromMonth.slice(0, 7)}-01`, p_note: note ?? null,
+  })
+  if (error) throw error
+}
+
+export async function deleteDeptHistory(id: string): Promise<void> {
+  const { error } = await supabase.rpc('employee_transfer_delete', { p_id: id })
+  if (error) throw error
 }
 
 export async function deleteEmployee(id: string): Promise<void> {

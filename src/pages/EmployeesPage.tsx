@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { FileSpreadsheet, Pencil, Plus, Search, Trash2, Users } from 'lucide-react'
 import { ImportEmployeesDialog } from '@/components/ImportEmployeesDialog'
+import { DeptHistoryPanel } from '@/components/DeptHistoryPanel'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -95,6 +96,7 @@ export default function EmployeesPage() {
         q,
       })
       setItems(data)
+      return data
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Không tải được nhân viên.')
     } finally {
@@ -197,7 +199,8 @@ export default function EmployeesPage() {
         so_dien_thoai: form.so_dien_thoai || null,
         email: form.email || null,
         dia_chi: form.dia_chi || null,
-        department_id: form.department_id || null,
+        // Sửa NV: đổi phòng qua Lịch sử công tác (có tháng hiệu lực), không ghi đè trực tiếp
+        ...(form.id ? {} : { department_id: form.department_id || null }),
         chuc_vu: form.chuc_vu || null,
         ngach_code: form.ngach_code || null,
         bac: form.bac === '' ? null : Number(form.bac),
@@ -428,13 +431,14 @@ export default function EmployeesPage() {
 
               <div className="space-y-2">
                 <Label htmlFor="department_id">Phòng ban</Label>
-                <Select id="department_id" value={form.department_id}
+                <Select id="department_id" value={form.department_id} disabled={!!form.id}
                   onChange={e => setForm({ ...form, department_id: e.target.value })}>
                   <option value="">—</option>
-                  {departments.filter(d => d.is_active).map(d => (
+                  {departments.filter(d => d.is_active || d.id === form.department_id).map(d => (
                     <option key={d.id} value={d.id}>{d.code} – {d.name}</option>
                   ))}
                 </Select>
+                {form.id && <p className="text-xs text-muted-foreground">Phòng hiện tại — chuyển phòng ở mục "Lịch sử công tác" bên dưới (chọn tháng hiệu lực).</p>}
               </div>
               <div className="space-y-2">
                 <Label htmlFor="chuc_vu">Chức vụ</Label>
@@ -530,6 +534,20 @@ export default function EmployeesPage() {
               <Textarea id="ghi_chu" value={form.ghi_chu}
                 onChange={e => setForm({ ...form, ghi_chu: e.target.value })} />
             </div>
+
+            {form.id && (
+              <DeptHistoryPanel
+                employeeId={form.id}
+                departments={departments}
+                canEdit={canEdit}
+                onChanged={async () => {
+                  // Phòng hiện tại có thể đổi theo mốc vừa thêm/xoá
+                  const data = await reload()
+                  const cur = data?.find(x => x.id === form.id)
+                  if (cur) setForm(f => ({ ...f, department_id: cur.department_id ?? '' }))
+                }}
+              />
+            )}
 
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setOpenForm(false)}>Huỷ</Button>

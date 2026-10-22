@@ -23,9 +23,10 @@ import { useAuth } from '@/contexts/AuthContext'
 import { RemoteCheckinReview } from '@/components/RemoteCheckinReview'
 import {
   listApprovedLeavesInRange, listAttendanceDriver, listAttendanceOffice, listAttendanceSecurity,
-  listAttendanceTechnician, listCheckins, listDailyAttendance, listDepartments, listEmployees,
+  listAttendanceTechnician, listCheckins, listDailyAttendance, listDeptHistory, listDepartments, listEmployees,
   listHolidays, refreshDriverMatch, saveDailyAttendance, upsertAttendanceBatch,
 } from '@/lib/api'
+import { buildDeptIndex, employeesOfDeptInMonth, type DeptIndex } from '@/lib/deptHistory'
 import {
   MONTHLY_FIELDS, autofillSuggestions, codesForKhoi, dayCode, groupCheckins, monthDays,
   summarizeDaily, weekdayLabel, type DayPresence,
@@ -81,6 +82,7 @@ export default function AttendanceDailyPage() {
 
   const [departments, setDepartments] = useState<Department[]>([])
   const [employees, setEmployees] = useState<EmployeeFull[]>([])
+  const [deptIndex, setDeptIndex] = useState<DeptIndex>(new Map())
   const [deptId, setDeptId] = useState('')
   const [monthYear, setMonthYear] = useState(thisMonth())
   const [khoi, setKhoi] = useState<Khoi>('office')
@@ -99,8 +101,9 @@ export default function AttendanceDailyPage() {
   useEffect(() => {
     (async () => {
       try {
-        const [d, e] = await Promise.all([listDepartments(), listEmployees({ status: 'dang_lam_viec' })])
-        setDepartments(d); setEmployees(e)
+        // Mọi NV + lịch sử công tác: tháng cũ vẫn thấy NV đã chuyển phòng / đã nghỉ (v0.39)
+        const [d, e, h] = await Promise.all([listDepartments(), listEmployees({}), listDeptHistory()])
+        setDepartments(d); setEmployees(e); setDeptIndex(buildDeptIndex(h))
         setDeptId(lockedDept ?? d[0]?.id ?? '')
       } catch (err) {
         setError(errMsg(err, 'Không tải được danh mục.'))
@@ -119,8 +122,9 @@ export default function AttendanceDailyPage() {
 
   const dept = departments.find(d => d.id === deptId)
   const emps = useMemo(
-    () => employees.filter(e => e.department_id === deptId).sort((a, b) => a.ho_ten.localeCompare(b.ho_ten, 'vi')),
-    [employees, deptId],
+    () => (deptId ? employeesOfDeptInMonth(employees, deptIndex, deptId, monthYear) : [])
+      .sort((a, b) => a.ho_ten.localeCompare(b.ho_ten, 'vi')),
+    [employees, deptIndex, deptId, monthYear],
   )
   const days = useMemo(() => monthDays(monthYear, holidays), [monthYear, holidays])
   const from = `${monthYear}-01`

@@ -15,9 +15,10 @@ import {
 } from '@/components/ui/dialog'
 import {
   deleteAttendanceMonth, listAttendanceDriver, listAttendanceOffice, listAttendanceSecurity,
-  listAttendanceTechnician, listDepartments, listEmployees, refreshDriverMatch,
+  listAttendanceTechnician, listDeptHistory, listDepartments, listEmployees, refreshDriverMatch,
   setAttendanceStatus, upsertAttendanceBatch,
 } from '@/lib/api'
+import { buildDeptIndex, employeesOfDeptInMonth, type DeptIndex } from '@/lib/deptHistory'
 import { useAuth } from '@/contexts/AuthContext'
 import {
   ATT_STATUS_LABEL,
@@ -73,6 +74,7 @@ export default function AttendancePage() {
   const { profile, hasRole } = useAuth()
   const [departments, setDepartments] = useState<Department[]>([])
   const [employees, setEmployees] = useState<EmployeeFull[]>([])
+  const [deptIndex, setDeptIndex] = useState<DeptIndex>(new Map())
   const [khoi, setKhoi] = useState<Khoi>('office')
   const [deptId, setDeptId] = useState<string>('')
   const [monthYear, setMonthYear] = useState<string>(thisMonth())
@@ -85,12 +87,15 @@ export default function AttendancePage() {
   useEffect(() => {
     (async () => {
       try {
-        const [d, e] = await Promise.all([
+        // Mọi NV + lịch sử công tác: tháng cũ vẫn thấy NV đã chuyển phòng / đã nghỉ (v0.39)
+        const [d, e, h] = await Promise.all([
           listDepartments(),
-          listEmployees({ status: 'dang_lam_viec' }),
+          listEmployees({}),
+          listDeptHistory(),
         ])
         setDepartments(d)
         setEmployees(e)
+        setDeptIndex(buildDeptIndex(h))
         if (lockedDept) setDeptId(lockedDept)
         else if (d.length > 0 && !deptId) setDeptId(d[0].id)
       } catch (err) {
@@ -111,8 +116,8 @@ export default function AttendancePage() {
   }, [deptId])
 
   const empOfDept = useMemo(
-    () => employees.filter(e => !deptId || e.department_id === deptId),
-    [employees, deptId],
+    () => employeesOfDeptInMonth(employees, deptIndex, deptId, monthYear),
+    [employees, deptIndex, deptId, monthYear],
   )
 
   const canEditAttendance = hasRole('truong_phong', 'admin_luong', 'admin_he_thong')

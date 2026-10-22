@@ -111,6 +111,16 @@ export interface SalaryConfig {
 }
 
 // Mở rộng Employee với toàn bộ trường có trong DB
+/** Lịch sử công tác (v0.39): từ tháng from_month (ngày 01) thuộc phòng department_id. */
+export interface EmployeeDeptHistory {
+  id: string
+  employee_id: string
+  department_id: string
+  from_month: string
+  note: string | null
+  created_at: string
+}
+
 export interface EmployeeFull extends Employee {
   ngay_sinh: string | null
   gioi_tinh: string | null
