@@ -20,6 +20,7 @@ import type {
   AttendanceSite,
   AttendanceSyncConfig,
   EmployeeDeptHistory,
+  GuardShiftLog,
   RemoteReason,
   AttendanceDriver,
   AttendanceOffice,
@@ -2207,4 +2208,60 @@ export async function savePageAccess(rows: import('@/lib/navigation').PageAccess
   if (rows.length === 0) return
   const { error } = await supabase.from('page_access').upsert(rows, { onConflict: 'path' })
   if (error) throw error
+}
+
+// =============================================================
+// Sổ giao ca bảo vệ (v0.40, migration 038)
+// =============================================================
+
+export type GuardShiftDraft = Omit<GuardShiftLog,
+  'id' | 'created_at' | 'updated_at' | 'sign_giao_ten' | 'sign_giao_at' | 'sign_nhan_ten' | 'sign_nhan_at' | 'sign_duyet_ten' | 'sign_duyet_at'>
+
+export async function listGuardShifts(limit = 30): Promise<GuardShiftLog[]> {
+  const { data, error } = await supabase.from('guard_shift_logs').select('*')
+    .order('ngay', { ascending: false }).order('ca', { ascending: false }).limit(limit)
+  if (error) throw error
+  return (data ?? []) as GuardShiftLog[]
+}
+
+export async function getGuardShift(ngay: string, ca: number, mucTieu: string): Promise<GuardShiftLog | null> {
+  const { data, error } = await supabase.from('guard_shift_logs').select('*')
+    .eq('ngay', ngay).eq('ca', ca).eq('muc_tieu', mucTieu).maybeSingle()
+  if (error) throw error
+  return data as GuardShiftLog | null
+}
+
+/** Tờ giao ca liền trước (cùng mục tiêu) — để ca nhận thấy việc tồn đọng. */
+export async function getPrevGuardShift(ngay: string, ca: number, mucTieu: string): Promise<GuardShiftLog | null> {
+  const { data, error } = await supabase.from('guard_shift_logs').select('*')
+    .eq('muc_tieu', mucTieu)
+    .or(`ngay.lt.${ngay},and(ngay.eq.${ngay},ca.lt.${ca})`)
+    .order('ngay', { ascending: false }).order('ca', { ascending: false }).limit(1).maybeSingle()
+  if (error) throw error
+  return data as GuardShiftLog | null
+}
+
+/** Lưu tờ giao ca: chưa có id → thêm mới, có id → cập nhật. Chữ ký đi qua signGuardShift. */
+export async function saveGuardShift(id: string | null, d: GuardShiftDraft): Promise<GuardShiftLog> {
+  const q = id
+    ? supabase.from('guard_shift_logs').update(d).eq('id', id).select().single()
+    : supabase.from('guard_shift_logs').insert(d).select().single()
+  const { data, error } = await q
+  if (error) {
+    if (error.code === '23505') throw new Error('Ca này đã có tờ giao ca — mở bản đã lưu ở danh sách bên dưới.')
+    throw error
+  }
+  return data as GuardShiftLog
+}
+
+export async function signGuardShift(id: string, party: 'giao' | 'nhan' | 'duyet', name: string): Promise<GuardShiftLog> {
+  const { data, error } = await supabase.rpc('guard_shift_sign', { p_id: id, p_party: party, p_name: name })
+  if (error) throw error
+  return data as GuardShiftLog
+}
+
+export async function isGuardCommander(): Promise<boolean> {
+  const { data, error } = await supabase.rpc('is_guard_book_commander')
+  if (error) return false
+  return !!data
 }

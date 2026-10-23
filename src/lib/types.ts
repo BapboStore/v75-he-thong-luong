@@ -756,3 +756,35 @@ export interface AttendanceSyncConfig {
   /** v0.37.1 — bật: máy tính chỉ qua mạng cơ quan + từ chối GPS sai số > 150 m */
   strict_checkin: boolean
 }
+
+// ─── Sổ giao ca bảo vệ (v0.40, migration 038) ───────────────────────────────
+
+export interface GuardEquipment {
+  item: string
+  qty: number | null
+  status: 'du' | 'hong' | 'thieu'
+  note: string
+}
+
+export interface GuardShiftLog {
+  id: string
+  ngay: string
+  ca: 1 | 2 | 3
+  muc_tieu: string
+  giao_ten: string | null
+  nhan_ten: string | null
+  equipment: GuardEquipment[]
+  an_ninh: string | null
+  khach_ra_vao: string | null
+  vat_tu: string | null
+  ton_dong: string | null
+  chi_dao: string | null
+  sign_giao_ten: string | null
+  sign_giao_at: string | null
+  sign_nhan_ten: string | null
+  sign_nhan_at: string | null
+  sign_duyet_ten: string | null
+  sign_duyet_at: string | null
+  created_at: string
+  updated_at: string
+}

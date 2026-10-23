@@ -20,6 +20,7 @@ const LeavePage          = lazy(() => import('@/pages/LeavePage'))
 const MiaPaymentPage     = lazy(() => import('@/pages/MiaPaymentPage'))
 const OfficeIncomingPage = lazy(() => import('@/pages/OfficeIncomingPage'))
 const SecurityPage       = lazy(() => import('@/pages/SecurityPage'))
+const GuardShiftPage     = lazy(() => import('@/pages/GuardShiftPage'))
 const UnauthorizedPage   = lazy(() => import('@/pages/UnauthorizedPage'))
 const DepartmentsPage    = lazy(() => import('@/pages/DepartmentsPage'))
 const EmployeesPage      = lazy(() => import('@/pages/EmployeesPage'))
@@ -68,6 +69,7 @@ export default function App() {
               <Route path="news"        element={<NewsPage />} />
               <Route path="my-attendance" element={<AttendanceMyPage />} />
               <Route path="leave"       element={<LeavePage />} />
+              <Route path="guard-shift" element={<GuardShiftPage />} />
               <Route path="mia-payment" element={<MiaPaymentPage />} />
               <Route path="office/incoming" element={<OfficeIncomingPage />} />
               <Route path="profile"     element={<ProfilePage />} />

@@ -6,7 +6,7 @@
 import {
   BarChart3, Banknote, Briefcase, Building2, CalendarCheck, CalendarDays, CalendarRange, ClipboardCheck,
   FileInput, FileText, History, Inbox, Layers, LayoutDashboard, LineChart, ListChecks, MapPin, MessagesSquare,
-  Newspaper, Settings, ShieldAlert, TrendingUp, UserCircle2, Users, Wallet,
+  Newspaper, Settings, ShieldAlert, ShieldCheck, TrendingUp, UserCircle2, Users, Wallet,
 } from 'lucide-react'
 import type { UserRole } from '@/lib/types'
 
@@ -17,6 +17,12 @@ export interface MenuItem {
   label: string
   icon: React.ComponentType<{ className?: string }>
   roles: UserRole[]
+  /**
+   * Chỉ phòng có mã trong danh sách thấy trang (VD Sổ giao ca: tổ bảo vệ).
+   * `truong_phong@CODE` = chỉ trưởng phòng của phòng đó. Admin luôn thấy;
+   * tài khoản được "mở riêng" ở /permissions cũng thấy.
+   */
+  deptCodes?: string[]
 }
 
 export interface MenuGroup {
@@ -69,6 +75,15 @@ export const GROUPS: MenuGroup[] = [
     ],
   },
   {
+    key: 'guard',
+    label: 'An ninh – Bảo vệ',
+    icon: ShieldCheck,
+    items: [
+      { to: '/guard-shift', label: 'Sổ giao ca bảo vệ', icon: ShieldCheck, roles: ALL_ROLES,
+        deptCodes: ['TCHC_BV', 'truong_phong@TCHC_VP'] },
+    ],
+  },
+  {
     key: 'org',
     label: 'Tổ chức',
     icon: Building2,
@@ -108,19 +123,30 @@ export interface PageAccessRow {
   deny_users: string[]
 }
 
+/** Phòng của tài khoản có khớp danh sách deptCodes của trang không. */
+export function matchesDept(deptCodes: string[], role: UserRole, deptCode: string | null | undefined): boolean {
+  if (!deptCode) return false
+  return deptCodes.some(c => {
+    const [r, code] = c.includes('@') ? c.split('@') : [null, c]
+    return code === deptCode && (r === null || r === role)
+  })
+}
+
 /**
  * Tài khoản có được thấy trang không:
- * vai trò gốc (code) → admin_he_thong luôn thấy → bị chặn riêng → được mở riêng → vai trò được bật.
+ * vai trò gốc (code) → admin_he_thong luôn thấy → bị chặn riêng → được mở riêng
+ * → giới hạn phòng (deptCodes; admin lương bỏ qua) → vai trò được bật.
+ * `deptCode` không truyền (undefined) = bỏ qua giới hạn phòng (VD trang Phân quyền không biết phòng).
  */
 export function canSeePage(
-  page: Pick<MenuItem, 'to' | 'roles'>, role: UserRole, userId: string | null | undefined,
-  access: Map<string, PageAccessRow>,
+  page: Pick<MenuItem, 'to' | 'roles' | 'deptCodes'>, role: UserRole, userId: string | null | undefined,
+  access: Map<string, PageAccessRow>, deptCode?: string | null,
 ): boolean {
   if (!page.roles.includes(role)) return false
   if (role === 'admin_he_thong' || LOCKED_PATHS.has(page.to)) return true
   const row = access.get(page.to)
-  if (!row) return true
-  if (userId && row.deny_users.includes(userId)) return false
-  if (userId && row.allow_users.includes(userId)) return true
-  return row.roles === null || row.roles.includes(role)
+  if (userId && row?.deny_users.includes(userId)) return false
+  if (userId && row?.allow_users.includes(userId)) return true
+  if (page.deptCodes && role !== 'admin_luong' && deptCode !== undefined && !matchesDept(page.deptCodes, role, deptCode)) return false
+  return !row || row.roles === null || row.roles.includes(role)
 }

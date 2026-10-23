@@ -36,13 +36,14 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
 
   const { access, ready } = usePageAccess()
   const userId = profile?.user.id
-  const topVisible = TOP_ITEMS.filter(m => canSeePage(m, role, userId, access))
+  const deptCode = profile?.department?.code ?? null
+  const topVisible = TOP_ITEMS.filter(m => canSeePage(m, role, userId, access, deptCode))
   // Chưa tải xong phân quyền trang → chưa hiện nhóm (tránh lộ trang đang khoá)
   const groupsVisible = useMemo(
     () => (ready ? GROUPS : [])
-      .map(g => ({ ...g, items: g.items.filter(i => canSeePage(i, role, userId, access)) }))
+      .map(g => ({ ...g, items: g.items.filter(i => canSeePage(i, role, userId, access, deptCode)) }))
       .filter(g => g.items.length > 0),
-    [role, userId, access, ready],
+    [role, userId, access, ready, deptCode],
   )
 
   /** Nhóm chứa route đang mở — luôn được bung để người dùng không "mất" mình. */

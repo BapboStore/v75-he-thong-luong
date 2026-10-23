@@ -16,8 +16,8 @@ import { Select } from '@/components/ui/select'
 import { Badge } from '@/components/ui/badge'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Card, CardContent } from '@/components/ui/card'
-import { listEmployees, listPageAccess, listUsers, savePageAccess } from '@/lib/api'
-import { ALL_PAGES, LOCKED_PATHS, canSeePage, type PageAccessRow } from '@/lib/navigation'
+import { listDepartments, listEmployees, listPageAccess, listUsers, savePageAccess } from '@/lib/api'
+import { ALL_PAGES, LOCKED_PATHS, canSeePage, matchesDept, type PageAccessRow } from '@/lib/navigation'
 import { usePageAccess } from '@/contexts/PageAccessContext'
 import { ROLE_LABEL, type AppUser, type UserRole } from '@/lib/types'
 import { cn } from '@/lib/utils'
@@ -34,6 +34,8 @@ export default function PermissionsPage() {
   const [dirty, setDirty] = useState<Set<string>>(new Set())
   const [users, setUsers] = useState<AppUser[]>([])
   const [names, setNames] = useState<Map<string, string>>(new Map())
+  // id phòng → mã phòng (trang giới hạn theo phòng, VD Sổ giao ca)
+  const [deptCodes, setDeptCodes] = useState<Map<string, string>>(new Map())
   const [tab, setTab] = useState<'role' | 'user'>('role')
   const [userId, setUserId] = useState('')
   const [search, setSearch] = useState('')
@@ -45,7 +47,8 @@ export default function PermissionsPage() {
   const load = async () => {
     setLoading(true); setError(null)
     try {
-      const [pa, u, e] = await Promise.all([listPageAccess(), listUsers(), listEmployees({})])
+      const [pa, u, e, d] = await Promise.all([listPageAccess(), listUsers(), listEmployees({}), listDepartments()])
+      setDeptCodes(new Map(d.map(x => [x.id, x.code])))
       setRows(new Map(pa.map(r => [r.path, r])))
       setDirty(new Set())
       setUsers(u)
@@ -88,10 +91,14 @@ export default function PermissionsPage() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [users, names, search])
 
-  /** Tick theo tài khoản: chỉ ghi ngoại lệ khi khác với vai trò. */
+  const deptCodeOf = (u: AppUser) => (u.department_id ? deptCodes.get(u.department_id) ?? null : null)
+
+  /** Tick theo tài khoản: chỉ ghi ngoại lệ khi khác với mặc định (vai trò + phòng). */
   const toggleUser = (page: typeof ALL_PAGES[number], u: AppUser) => update(page.to, r => {
-    const byRole = r.roles === null || r.roles.includes(u.role)
-    const nowOn = canSeePage(page, u.role, u.id, rows)
+    const dc = deptCodeOf(u)
+    const byDept = !page.deptCodes || u.role === 'admin_luong' || matchesDept(page.deptCodes, u.role, dc)
+    const byRole = (r.roles === null || r.roles.includes(u.role)) && byDept
+    const nowOn = canSeePage(page, u.role, u.id, rows, dc)
     const allow = without(r.allow_users, u.id)
     const deny = without(r.deny_users, u.id)
     const wantOn = !nowOn
@@ -222,7 +229,7 @@ export default function PermissionsPage() {
                         ) : (
                           <td className="px-2 py-1.5 text-center">
                             {!selUser ? null : !p.roles.includes(selUser.role) ? <span className="text-muted-foreground">—</span> : (() => {
-                              const on = canSeePage(p, selUser.role, selUser.id, rows)
+                              const on = canSeePage(p, selUser.role, selUser.id, rows, deptCodeOf(selUser))
                               const r = rows.get(p.to)
                               const custom = !!r && (r.allow_users.includes(selUser.id) || r.deny_users.includes(selUser.id))
                               return (

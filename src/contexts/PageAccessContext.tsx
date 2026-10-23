@@ -48,7 +48,7 @@ export function PageGate({ children }: { children: ReactNode }) {
   if (!ready) return <div className="flex h-64 items-center justify-center text-sm text-muted-foreground">Đang tải trang…</div>
   // Vai trò gốc không có quyền → để ProtectedRoute xử lý như cũ
   if (!page.roles.includes(profile.user.role)) return <>{children}</>
-  if (canSeePage(page, profile.user.role, profile.user.id, access)) return <>{children}</>
+  if (canSeePage(page, profile.user.role, profile.user.id, access, profile.department?.code ?? null)) return <>{children}</>
   return (
     <div className="flex h-64 flex-col items-center justify-center gap-2 text-center text-muted-foreground">
       <Lock className="h-8 w-8" />
