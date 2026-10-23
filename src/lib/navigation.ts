@@ -4,7 +4,7 @@
  * `roles` = vai trò GỐC của trang (giới hạn trên); bảng page_access chỉ thu hẹp.
  */
 import {
-  BarChart3, Banknote, Briefcase, Building2, CalendarCheck, CalendarDays, CalendarRange, ClipboardCheck,
+  BarChart3, Banknote, Briefcase, Building2, CalendarCheck, CalendarClock, CalendarDays, CalendarRange, ClipboardCheck,
   FileInput, FileText, History, Inbox, Layers, LayoutDashboard, LineChart, ListChecks, MapPin, MessagesSquare,
   Newspaper, Settings, ShieldAlert, ShieldCheck, TrendingUp, UserCircle2, Users, Wallet,
 } from 'lucide-react'
@@ -80,6 +80,8 @@ export const GROUPS: MenuGroup[] = [
     icon: ShieldCheck,
     items: [
       { to: '/guard-shift', label: 'Sổ giao ca bảo vệ', icon: ShieldCheck, roles: ALL_ROLES,
+        deptCodes: ['TCHC_BV', 'truong_phong@TCHC_VP'] },
+      { to: '/guard-roster', label: 'Lịch trực bảo vệ', icon: CalendarClock, roles: ALL_ROLES,
         deptCodes: ['TCHC_BV', 'truong_phong@TCHC_VP'] },
     ],
   },

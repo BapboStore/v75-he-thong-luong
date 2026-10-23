@@ -20,6 +20,8 @@ import type {
   AttendanceSite,
   AttendanceSyncConfig,
   EmployeeDeptHistory,
+  GuardMember,
+  GuardRoster,
   GuardShiftLog,
   RemoteReason,
   AttendanceDriver,
@@ -2264,4 +2266,35 @@ export async function isGuardCommander(): Promise<boolean> {
   const { data, error } = await supabase.rpc('is_guard_book_commander')
   if (error) return false
   return !!data
+}
+
+// =============================================================
+// Lịch trực bảo vệ hằng tháng (v0.41, migration 040)
+// =============================================================
+
+/** NV tổ bảo vệ trong tháng (theo lịch sử công tác) — RPC vì RLS employees không cho xem chéo phòng. */
+export async function listGuardMembers(monthYear: string): Promise<GuardMember[]> {
+  const { data, error } = await supabase.rpc('guard_roster_members', { p_month: monthYear })
+  if (error) throw error
+  return (data ?? []) as GuardMember[]
+}
+
+/** Bảng phân công tháng — tổ bảo vệ chỉ thấy bản đã công bố (RLS). */
+export async function getGuardRoster(monthYear: string, mucTieu: string): Promise<GuardRoster | null> {
+  const { data, error } = await supabase.from('guard_rosters').select('*')
+    .eq('month_year', monthYear).eq('muc_tieu', mucTieu).maybeSingle()
+  if (error) throw error
+  return data as GuardRoster | null
+}
+
+export async function saveGuardRoster(
+  id: string | null,
+  r: Pick<GuardRoster, 'month_year' | 'muc_tieu' | 'members' | 'cells' | 'note' | 'status'>,
+): Promise<GuardRoster> {
+  const q = id
+    ? supabase.from('guard_rosters').update(r).eq('id', id).select().single()
+    : supabase.from('guard_rosters').insert(r).select().single()
+  const { data, error } = await q
+  if (error) throw error
+  return data as GuardRoster
 }

@@ -788,3 +788,24 @@ export interface GuardShiftLog {
   created_at: string
   updated_at: string
 }
+
+// ─── Lịch trực bảo vệ (v0.41, migration 040) ────────────────────────────────
+
+export interface GuardRoster {
+  id: string
+  month_year: string
+  muc_tieu: string
+  members: string[]
+  /** { employee_id: { "01": "1" | "2" | "3" | "HC" | "N" | "P", … } } */
+  cells: Record<string, Record<string, string>>
+  note: string | null
+  status: 'draft' | 'published'
+  published_at: string | null
+  updated_at: string
+}
+
+export interface GuardMember {
+  id: string
+  ho_ten: string
+  chuc_vu: string | null
+}

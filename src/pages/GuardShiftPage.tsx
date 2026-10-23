@@ -22,9 +22,10 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { useAuth } from '@/contexts/AuthContext'
 import {
-  getGuardShift, getPrevGuardShift, isGuardCommander, listAttendanceSites, listGuardShifts, saveGuardShift,
-  signGuardShift, type GuardShiftDraft,
+  getGuardRoster, getGuardShift, getPrevGuardShift, isGuardCommander, listAttendanceSites, listGuardMembers,
+  listGuardShifts, saveGuardShift, signGuardShift, type GuardShiftDraft,
 } from '@/lib/api'
+import { dd } from '@/lib/guardRoster'
 import {
   DEFAULT_EQUIPMENT, EQUIP_STATUS, SHIFTS, currentShift, guardShiftToText, guardStage, shiftLabel, type GuardStage,
 } from '@/lib/guardShift'
@@ -112,6 +113,8 @@ export default function GuardShiftPage() {
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState<string | null>(null)
   const [msg, setMsg] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null)
+  // Theo Lịch trực bảo vệ (v0.41): ai trực ca này, ai trực ca nhận kế tiếp
+  const [onDuty, setOnDuty] = useState<{ cur: string[]; next: string[] } | null>(null)
 
   useEffect(() => {
     const t = setInterval(() => setNow(new Date()), 1000)
@@ -159,6 +162,31 @@ export default function GuardShiftPage() {
     })()
     return () => { alive = false }
   }, [ngay, ca, mucTieu, myName])
+
+  useEffect(() => {
+    if (!mucTieu) return
+    let alive = true
+    ;(async () => {
+      try {
+        const nextDay = ca === 3 ? new Date(Date.parse(`${ngay}T00:00:00Z`) + 86400000).toISOString().slice(0, 10) : ngay
+        const nextCa = ca === 3 ? 1 : ca + 1
+        const m1 = ngay.slice(0, 7), m2 = nextDay.slice(0, 7)
+        const [r1, r2, mem] = await Promise.all([
+          getGuardRoster(m1, mucTieu),
+          m2 === m1 ? Promise.resolve(null) : getGuardRoster(m2, mucTieu),
+          listGuardMembers(m1),
+        ])
+        const names = new Map(mem.map(x => [x.id, x.ho_ten]))
+        const pick = (cells: Record<string, Record<string, string>> | undefined, day: string, c: number) =>
+          Object.entries(cells ?? {}).filter(([, row]) => row[dd(Number(day.slice(8)))] === String(c)).map(([id]) => names.get(id) ?? '?')
+        if (!alive) return
+        setOnDuty(r1 || r2 ? { cur: pick(r1?.cells, ngay, ca), next: pick((m2 === m1 ? r1 : r2)?.cells, nextDay, nextCa) } : null)
+      } catch {
+        if (alive) setOnDuty(null)
+      }
+    })()
+    return () => { alive = false }
+  }, [ngay, ca, mucTieu])
 
   const stage: GuardStage = log ? guardStage(log) : 'draft'
   const locked = stage !== 'draft'
@@ -318,6 +346,12 @@ export default function GuardShiftPage() {
                 onChange={e => { patch({ nhan_ten: e.target.value }); if (!log?.sign_nhan_at) setSignNames(s => ({ ...s, nhan: e.target.value })) }} />
             </div>
           </div>
+          {onDuty && (
+            <p className="text-sm text-muted-foreground">
+              Theo lịch trực: ca này <b className="text-foreground">{onDuty.cur.join(', ') || '—'}</b>
+              {' · '}ca nhận kế tiếp <b className="text-foreground">{onDuty.next.join(', ') || '—'}</b>
+            </p>
+          )}
           {prev?.ton_dong && !log && (
             <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm dark:border-amber-800 dark:bg-amber-950/40">
               <div className="font-medium text-amber-900 dark:text-amber-200">
