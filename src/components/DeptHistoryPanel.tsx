@@ -58,7 +58,7 @@ export function DeptHistoryPanel({ employeeId, departments, canEdit, onChanged }
         <History className="h-4 w-4 text-primary" /> Lịch sử công tác
       </div>
       <p className="text-xs text-muted-foreground">
-        Bảng lương và chấm công tháng nào lấy nhân viên theo phòng của tháng đó — chuyển phòng không làm mất các tháng cũ.
+        Bảng lương và chấm công tháng nào lấy nhân viên theo phòng của tháng đó — chuyển phòng không làm mất các tháng cũ. Tài khoản đăng nhập (vai trò Nhân viên) tự đổi phòng theo khi đến tháng chuyển.
       </p>
       {loading ? (
         <p className="text-sm text-muted-foreground"><Loader2 className="mr-1 inline h-4 w-4 animate-spin" /> Đang tải…</p>
