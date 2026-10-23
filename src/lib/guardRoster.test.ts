@@ -1,6 +1,8 @@
 /** Test lịch trực bảo vệ (v0.41). */
 import { describe, expect, it } from 'vitest'
-import { autoRotate, continueOffsets, dayCoverage, dd, memberTotals, uncoveredDays, type RosterCells } from './guardRoster'
+import {
+  applyLeaves, autoRotate, continueOffsets, dayCoverage, dd, leaveDays, memberTotals, uncoveredDays, type RosterCells,
+} from './guardRoster'
 
 // Khoá '10'…'31' giống số nên Object.values không giữ thứ tự ngày — đọc theo ngày
 const seq = (c: RosterCells, id: string, n: number) => Array.from({ length: n }, (_, i) => c[id][dd(i + 1)])
@@ -41,5 +43,17 @@ describe('đếm', () => {
     const t = memberTotals(c.a)
     expect(t.truc + t.N).toBe(30)
     expect(t.dem).toBe(t['3'])
+  })
+})
+
+describe('nghỉ phép đã duyệt → P', () => {
+  const leaves = [{ employee_id: 'a', from_date: '2026-11-29', to_date: '2026-12-02', type: 'phep_nam' }]
+  it('chỉ lấy các ngày nằm trong tháng', () => {
+    expect(leaveDays(leaves, '2026-12', 31)).toEqual({ a: { '01': 'phep_nam', '02': 'phep_nam' } })
+  })
+  it('ghi đè ca đã xếp, không đếm ô đã là P', () => {
+    const r = applyLeaves({ a: { '01': '1', '02': 'P' } }, leaveDays(leaves, '2026-12', 31))
+    expect(r.cells.a).toEqual({ '01': 'P', '02': 'P' })
+    expect(r.changed).toBe(1)
   })
 })

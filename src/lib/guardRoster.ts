@@ -85,3 +85,37 @@ export function uncoveredDays(cells: RosterCells, memberIds: string[], daysInMon
   }
   return out
 }
+
+// ─── Nghỉ phép đã duyệt → P (v0.42) ──────────────────────────────────────────
+
+export interface GuardLeave { employee_id: string; from_date: string; to_date: string; type: string }
+
+export const LEAVE_TYPE_LABEL: Record<string, string> = {
+  phep_nam: 'Nghỉ phép năm', om: 'Nghỉ ốm', viec_rieng: 'Việc riêng', khac: 'Nghỉ khác',
+}
+
+/** { employee_id: { "03": "om", … } } — các ngày trong tháng có đơn nghỉ đã duyệt (giá trị = loại đơn). */
+export function leaveDays(leaves: GuardLeave[], monthYear: string, daysInMonth: number): Record<string, Record<string, string>> {
+  const out: Record<string, Record<string, string>> = {}
+  for (const l of leaves) {
+    for (let d = 1; d <= daysInMonth; d++) {
+      const iso = `${monthYear}-${dd(d)}`
+      if (iso >= l.from_date && iso <= l.to_date) (out[l.employee_id] ??= {})[dd(d)] = l.type
+    }
+  }
+  return out
+}
+
+/** Đặt P vào mọi ngày có đơn nghỉ đã duyệt (ghi đè ca đã xếp). Trả về số ô đã đổi. */
+export function applyLeaves(cells: RosterCells, leave: Record<string, Record<string, string>>): { cells: RosterCells; changed: number } {
+  let changed = 0
+  const out: RosterCells = { ...cells }
+  for (const [id, days] of Object.entries(leave)) {
+    const row = { ...(out[id] ?? {}) }
+    for (const day of Object.keys(days)) {
+      if (row[day] !== 'P') { row[day] = 'P'; changed++ }
+    }
+    out[id] = row
+  }
+  return { cells: out, changed }
+}

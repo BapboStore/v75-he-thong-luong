@@ -10,6 +10,7 @@
  *         - Hot-path CRUD không còn chiếm HTTP connection pool cho log.
  *         - Save batch chấm công nhanh hơn rõ rệt.
  */
+import type { GuardLeave } from './guardRoster'
 import { supabase, withTimeout } from '@/lib/supabase'
 import type {
   ActivityLog,
@@ -2297,4 +2298,18 @@ export async function saveGuardRoster(
   const { data, error } = await q
   if (error) throw error
   return data as GuardRoster
+}
+
+/** Đơn nghỉ đã duyệt của tổ bảo vệ giao với tháng — để Lịch trực tự điền P (v0.42). */
+export async function listGuardLeaves(monthYear: string): Promise<GuardLeave[]> {
+  const { data, error } = await supabase.rpc('guard_roster_leaves', { p_month: monthYear })
+  if (error) throw error
+  return (data ?? []) as GuardLeave[]
+}
+
+/** Chuyển lịch trực sang Chấm công theo ngày: Ca 1/2/HC → X, Ca 3 → Đ, P → P/Ô/R; giữ ô TP nhập tay. */
+export async function guardRosterToDaily(rosterId: string): Promise<{ written: number; kept: number }> {
+  const { data, error } = await supabase.rpc('guard_roster_to_daily', { p_roster: rosterId })
+  if (error) throw error
+  return data as { written: number; kept: number }
 }

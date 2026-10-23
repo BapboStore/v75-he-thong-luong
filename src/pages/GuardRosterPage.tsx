@@ -6,10 +6,12 @@
  *  - Tổ bảo vệ: xem bảng đã công bố, dòng của mình được tô nổi.
  *  - In khổ A4 ngang.
  * Danh sách NV = phòng TCHC_BV trong tháng (lịch sử công tác, RPC guard_roster_members).
+ * v0.42 (migration 041): đơn nghỉ đã duyệt tự điền P; nút "Chuyển sang chấm công" ghi
+ * lịch trực vào Chấm công theo ngày (Ca 1/2/HC → X, Ca 3 → Đ, P → P/Ô/R).
  */
 import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { CalendarClock, Eraser, Loader2, Megaphone, Printer, Save, Undo2, Wand2 } from 'lucide-react'
+import { ArrowRightLeft, CalendarClock, Eraser, Loader2, Megaphone, Printer, Save, Undo2, Wand2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -18,12 +20,13 @@ import { Badge } from '@/components/ui/badge'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { useAuth } from '@/contexts/AuthContext'
 import {
-  getGuardRoster, isGuardCommander, listAttendanceSites, listGuardMembers, listHolidays, saveGuardRoster,
+  getGuardRoster, guardRosterToDaily, isGuardCommander, listAttendanceSites, listGuardLeaves, listGuardMembers,
+  listHolidays, saveGuardRoster,
 } from '@/lib/api'
 import { monthDays, weekdayLabel, type MonthDay } from '@/lib/dailyAttendance'
 import {
-  DEFAULT_PATTERN, ROSTER_CODES, autoRotate, continueOffsets, dayCoverage, dd, memberTotals, rosterCode,
-  uncoveredDays, type RosterCells, type RosterCode,
+  DEFAULT_PATTERN, LEAVE_TYPE_LABEL, ROSTER_CODES, applyLeaves, autoRotate, continueOffsets, dayCoverage, dd,
+  leaveDays, memberTotals, rosterCode, uncoveredDays, type RosterCells, type RosterCode,
 } from '@/lib/guardRoster'
 import type { GuardMember, GuardRoster } from '@/lib/types'
 import { cn } from '@/lib/utils'
@@ -59,6 +62,8 @@ export default function GuardRosterPage() {
   const [cells, setCells] = useState<RosterCells>({})
   const [order, setOrder] = useState<string[]>([])
   const [holidays, setHolidays] = useState<Map<string, string>>(new Map())
+  // { employee_id: { "03": "om" } } — ngày có đơn nghỉ đã duyệt
+  const [leaves, setLeaves] = useState<Record<string, Record<string, string>>>({})
   const [brush, setBrush] = useState<RosterCode | null>('1')
   const [dirty, setDirty] = useState(false)
   const [loading, setLoading] = useState(true)
@@ -82,19 +87,27 @@ export default function GuardRosterPage() {
     ;(async () => {
       try {
         const n = daysIn(month)
-        const [mem, r, hol] = await Promise.all([
+        const [mem, r, hol, lv] = await Promise.all([
           listGuardMembers(month),
           getGuardRoster(month, mucTieu),
           listHolidays(`${month}-01`, `${month}-${dd(n)}`).catch(() => []),
+          listGuardLeaves(month).catch(() => []),
         ])
         if (!alive) return
         setMembers(mem); setRoster(r)
         setHolidays(new Map(hol.map(h => [h.ngay, h.ten])))
-        setCells((r?.cells ?? {}) as RosterCells)
+        const lvDays = leaveDays(lv, month, n)
+        setLeaves(lvDays)
+        // Đơn nghỉ đã duyệt (kể cả duyệt sau khi lập lịch) tự hiện P trên bảng đã có
+        const merged = r ? applyLeaves(r.cells as RosterCells, lvDays) : { cells: {} as RosterCells, changed: 0 }
+        setCells(merged.cells)
         // Thứ tự: theo bảng đã lưu, thêm NV mới vào tổ ở cuối
         const saved = r?.members ?? []
         setOrder([...saved, ...mem.map(m => m.id).filter(id => !saved.includes(id))])
-        setDirty(false)
+        setDirty(merged.changed > 0)
+        if (merged.changed > 0) {
+          setMsg({ tone: 'warn', text: `Đã tự điền P cho ${merged.changed} ngày có đơn nghỉ phép đã duyệt — chỉ huy bấm Lưu (hoặc Công bố lại) để giữ.` })
+        }
       } catch (e) {
         if (alive) setMsg({ tone: 'err', text: errMsg(e, 'Không tải được lịch trực.') })
       } finally {
@@ -136,9 +149,38 @@ export default function GuardRosterPage() {
       const pm = prevMonthOf(month)
       const prev = await getGuardRoster(pm, mucTieu).catch(() => null)
       const offsets = prev ? continueOffsets(prev.cells as RosterCells, daysIn(pm)) : undefined
-      setCells(autoRotate(order, days.length, DEFAULT_PATTERN, offsets))
+      const { cells: next, changed } = applyLeaves(autoRotate(order, days.length, DEFAULT_PATTERN, offsets), leaves)
+      setCells(next)
       setDirty(true)
-      setMsg({ tone: 'ok', text: `Đã xếp xoay ca 1 → 2 → 3 → Nghỉ${prev ? ' (nối tiếp tháng trước)' : ''}. Chỉnh từng ô nếu cần rồi bấm Lưu.` })
+      setMsg({ tone: 'ok', text: `Đã xếp xoay ca 1 → 2 → 3 → Nghỉ${prev ? ' (nối tiếp tháng trước)' : ''}${changed ? `, điền P cho ${changed} ngày nghỉ phép đã duyệt` : ''}. Chỉnh từng ô nếu cần rồi bấm Lưu.` })
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const persist = async (status: 'draft' | 'published'): Promise<GuardRoster> => {
+    // Bỏ dòng của người không còn trong tổ và không có ô nào
+    const keep = order.filter(id => nameOf.has(id) || Object.keys(cells[id] ?? {}).length)
+    const r = await saveGuardRoster(roster?.id ?? null, {
+      month_year: month, muc_tieu: mucTieu, members: keep,
+      cells: Object.fromEntries(keep.map(id => [id, cells[id] ?? {}])), note: roster?.note ?? null, status,
+    })
+    setRoster(r); setOrder(keep); setDirty(false)
+    return r
+  }
+
+  const toAttendance = async () => {
+    if (!confirm(`Chuyển lịch trực ${monthLabel(month)} (${mucTieu}) sang Chấm công theo ngày?\n`
+      + 'Ca 1 / Ca 2 / HC → X · Ca 3 → Đ · P → P (ốm → Ô, việc riêng → R) · Nghỉ → bỏ qua.\n'
+      + 'Ô trưởng phòng đã nhập tay ký hiệu khác (CT, L, X/2…) được giữ nguyên.')) return
+    setBusy('daily'); setMsg(null)
+    try {
+      const r = roster && !dirty ? roster : await persist(roster?.status ?? 'draft')
+      const res = await guardRosterToDaily(r.id)
+      setMsg({ tone: 'ok', text: `Đã ghi ${res.written} ô vào Chấm công theo ngày${res.kept ? `, giữ nguyên ${res.kept} ô đã nhập tay` : ''}. `
+        + 'Vào Tiền lương → Chấm công theo ngày (phòng TCHC – Bảo vệ) → "Tổng hợp sang bảng công tháng" để ra bảng công.' })
+    } catch (e) {
+      setMsg({ tone: 'err', text: errMsg(e, 'Chuyển sang chấm công thất bại.') })
     } finally {
       setBusy(null)
     }
@@ -149,13 +191,7 @@ export default function GuardRosterPage() {
       !confirm(`Còn ${uncovered.length} ngày thiếu người ở ca 1/2/3 (ngày ${uncovered.join(', ')}). Vẫn công bố?`)) return
     setBusy(status); setMsg(null)
     try {
-      // Bỏ dòng của người không còn trong tổ và không có ô nào
-      const keep = order.filter(id => nameOf.has(id) || Object.keys(cells[id] ?? {}).length)
-      const r = await saveGuardRoster(roster?.id ?? null, {
-        month_year: month, muc_tieu: mucTieu, members: keep,
-        cells: Object.fromEntries(keep.map(id => [id, cells[id] ?? {}])), note: roster?.note ?? null, status,
-      })
-      setRoster(r); setOrder(keep); setDirty(false)
+      await persist(status)
       setMsg({ tone: 'ok', text: status === 'published'
         ? `Đã công bố lịch trực ${monthLabel(month)} — tổ bảo vệ xem được ngay.`
         : 'Đã lưu nháp lịch trực (tổ bảo vệ chưa thấy).' })
@@ -195,6 +231,11 @@ export default function GuardRosterPage() {
                 {busy === 'published' ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Megaphone className="mr-1.5 h-4 w-4" />}
                 {status === 'published' ? 'Lưu & công bố lại' : 'Công bố'}
               </Button>
+              <Button variant="outline" onClick={toAttendance} disabled={!!busy || loading || !order.length}
+                title="Ghi lịch trực vào Chấm công theo ngày của tổ bảo vệ">
+                {busy === 'daily' ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <ArrowRightLeft className="mr-1.5 h-4 w-4" />}
+                Chuyển sang chấm công
+              </Button>
             </>
           )}
           <Button variant="outline" onClick={() => window.print()} disabled={loading || !order.length}><Printer className="mr-1.5 h-4 w-4" /> In</Button>
@@ -216,7 +257,7 @@ export default function GuardRosterPage() {
           {status === 'published' && <Badge variant="success">Đã công bố</Badge>}
           {status === 'draft' && <Badge variant="warning">Nháp</Badge>}
           {!roster && !loading && <Badge variant="outline">Chưa lập</Badge>}
-          {dirty && <span className="text-xs text-amber-600">Chưa lưu</span>}
+          {dirty && editable && <span className="text-xs text-amber-600">Chưa lưu</span>}
         </div>
       </div>
 
@@ -291,12 +332,15 @@ export default function GuardRosterPage() {
                     {days.map(d => {
                       const code = cells[id]?.[dd(d.day)]
                       const def = rosterCode(code)
+                      const lv = leaves[id]?.[dd(d.day)]
                       return (
                         <td key={d.iso} className={cn('h-8 border-b border-r p-0 text-center', GRID, weekSep(d.weekday),
                           d.holiday ? 'bg-red-50 dark:bg-red-950/40' : d.weekend ? (d.weekday === 6 ? 'bg-amber-50 dark:bg-amber-950/40' : 'bg-orange-100 dark:bg-orange-950/50') : zebra)}>
                           <button type="button" disabled={!editable} onClick={() => paint(id, d.day)}
-                            title={def ? `${def.label}${def.time ? ` (${def.time})` : ''}` : undefined}
-                            className={cn('h-full w-full font-semibold disabled:cursor-default', def?.tone)}>
+                            title={[def ? `${def.label}${def.time ? ` (${def.time})` : ''}` : '', lv ? `Đơn đã duyệt: ${LEAVE_TYPE_LABEL[lv] ?? lv}` : '']
+                              .filter(Boolean).join(' · ') || undefined}
+                            className={cn('h-full w-full font-semibold disabled:cursor-default', def?.tone,
+                              lv && code !== 'P' && 'outline outline-2 -outline-offset-2 outline-amber-500')}>
                             {code ?? ''}
                           </button>
                         </td>
