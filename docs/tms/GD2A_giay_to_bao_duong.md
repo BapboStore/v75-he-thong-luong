@@ -1,6 +1,6 @@
 # TMS – GĐ2A: GIẤY TỜ XE, BẢO DƯỠNG, SỐ KM, TRẠNG THÁI XE (Trạm BDSC)
 
-> Trạng thái: **THIẾT KẾ – chờ duyệt** (2026-10-24)
+> Trạng thái: **ĐÃ DUYỆT và ĐÃ LÀM** — migration 044 + 045 áp 2026-10-24, Edge Function tms-notify, trang /tms/fleet + khối Dashboard v0.44.0
 > DDL: [`GD2A_ddl_044.sql`](GD2A_ddl_044.sql) → ca làm chép thành `supabase/migrations/044_tms_vehicle_tech.sql`.
 > Đã chạy thử DDL + 32 bước trong `BEGIN … ROLLBACK` trên DB thật: **32/32 đạt**, DB không đổi (mục 4.6).
 > Nền: GĐ1 (migration 042–043). Chuẩn chung: [`../TMS_PROMPT.md`](../TMS_PROMPT.md).
