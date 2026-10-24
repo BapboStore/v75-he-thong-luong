@@ -35,6 +35,7 @@ import {
   LEAVE_STATUS_LABEL, LEAVE_TYPE_LABEL,
   type LeaveBalance, type LeaveRequest, type LeaveStatus, type LeaveType,
 } from '@/lib/types'
+import { errorText } from '@/lib/utils'
 
 const LEAVE_TYPES = Object.keys(LEAVE_TYPE_LABEL) as LeaveType[]
 
@@ -107,7 +108,7 @@ function RequestDialog({ balance, onClose, onSaved }: {
       notifyPush('leave', created.id) // báo người duyệt có đơn mới
       onSaved()
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Không gửi được đơn.')
+      setError(errorText(e, 'Không gửi được đơn.'))
     } finally {
       setBusy(false)
     }
@@ -168,11 +169,13 @@ function RequestDialog({ balance, onClose, onSaved }: {
 
 // ─── Dialog duyệt / từ chối ──────────────────────────────────────────────────
 
-function DecideDialog({ req, approve, onClose, onDone }: {
+function DecideDialog({ req, approve, onClose, onDone, onStale }: {
   req: LeaveRequest
   approve: boolean
   onClose: () => void
   onDone: () => void
+  /** Đơn đã được xử lý ở nơi khác (huỷ / người khác duyệt) — đóng hộp, báo lý do, tải lại danh sách */
+  onStale: (msg: string) => void
 }) {
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
@@ -185,7 +188,9 @@ function DecideDialog({ req, approve, onClose, onDone }: {
       notifyPush('leave', req.id) // báo NV kết quả duyệt
       onDone()
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Không xử lý được đơn.')
+      const msg = errorText(e, 'Không xử lý được đơn.')
+      if (/đã được xử lý/i.test(msg)) onStale(msg)
+      else setError(msg)
     } finally {
       setBusy(false)
     }
@@ -259,7 +264,7 @@ export default function LeavePage() {
       }
       await Promise.all(jobs)
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Không tải được dữ liệu nghỉ phép.')
+      setError(errorText(e, 'Không tải được dữ liệu nghỉ phép.'))
     } finally {
       setLoading(false)
     }
@@ -272,8 +277,10 @@ export default function LeavePage() {
     try {
       await cancelLeaveRequest(r.id)
       setMine(prev => prev.map(x => x.id === r.id ? { ...x, status: 'cancelled' } : x))
+      // Đơn đã huỷ không còn chờ duyệt — bỏ khỏi tab Duyệt đơn ngay
+      setPending(prev => prev.filter(x => x.id !== r.id))
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Không huỷ được đơn.')
+      setError(errorText(e, 'Không huỷ được đơn.'))
     }
   }
 
@@ -484,6 +491,7 @@ export default function LeavePage() {
           approve={decide.approve}
           onClose={() => setDecide(null)}
           onDone={() => { setDecide(null); void load() }}
+          onStale={(msg) => { setDecide(null); setError(`${msg} Danh sách đã được tải lại.`); void load() }}
         />
       )}
     </div>

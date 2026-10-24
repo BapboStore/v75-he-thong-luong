@@ -26,7 +26,7 @@ import {
 } from '@/components/ui/table'
 import { fetchSalaryReport, fetchSalaryTrend, listDepartments, type SalaryTrendPoint } from '@/lib/api'
 import { exportSalaryReportToExcel, type DeptSummaryRow } from '@/lib/excel'
-import { fmtVND, fmtVNDShort } from '@/lib/utils'
+import { fmtVND, fmtVNDShort, errorText } from '@/lib/utils'
 import type { Department, SalaryRecord, SalaryRecordStatus } from '@/lib/types'
 import { SR_STATUS_LABEL } from '@/lib/types'
 
@@ -171,7 +171,7 @@ export default function ReportsPage() {
       setRecords(recs)
       if (departments.length === 0) setDepartments(depts)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Không tải được báo cáo.')
+      setError(errorText(err, 'Không tải được báo cáo.'))
     } finally {
       setLoading(false)
     }
@@ -187,7 +187,7 @@ export default function ReportsPage() {
       const data = await fetchSalaryTrend(trendMonths)
       setTrendData(data)
     } catch (err) {
-      setTrendError(err instanceof Error ? err.message : 'Không tải được dữ liệu xu hướng.')
+      setTrendError(errorText(err, 'Không tải được dữ liệu xu hướng.'))
     } finally {
       setTrendLoading(false)
     }
@@ -210,7 +210,7 @@ export default function ReportsPage() {
       setCmpB(b.filter(r => r.status !== 'cancelled'))
       if (departments.length === 0) setDepartments(depts)
     } catch (err) {
-      setCmpError(err instanceof Error ? err.message : 'Không tải được dữ liệu so sánh.')
+      setCmpError(errorText(err, 'Không tải được dữ liệu so sánh.'))
     } finally {
       setCmpLoading(false)
     }
@@ -339,7 +339,7 @@ export default function ReportsPage() {
     try {
       exportSalaryReportToExcel({ summaries, records, monthYear })
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Xuất Excel thất bại.')
+      setError(errorText(err, 'Xuất Excel thất bại.'))
     } finally {
       setExporting(false)
     }
@@ -419,7 +419,7 @@ export default function ReportsPage() {
 
       doc.save(`bao-cao-luong-${monthYear}.pdf`)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Xuất PDF thất bại.')
+      setError(errorText(err, 'Xuất PDF thất bại.'))
     } finally {
       setExportingPdf(false)
     }

@@ -29,6 +29,7 @@ import {
   LOG_ENTITY_TYPES, LOG_OP_LABEL,
   parseLogAction, type ActivityLog,
 } from '@/lib/types'
+import { errorText } from '@/lib/utils'
 
 const PAGE_SIZE = 50
 
@@ -117,7 +118,7 @@ export default function LogsPage() {
       setRows(r)
       setTotal(t)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Không tải được nhật ký.')
+      setError(errorText(err, 'Không tải được nhật ký.'))
       setRows([])
       setTotal(0)
     } finally {
@@ -178,7 +179,7 @@ export default function LogsPage() {
         setError(`Đã xuất ${CSV_MAX_ROWS.toLocaleString('vi-VN')} log mới nhất (tổng filter: ${total.toLocaleString('vi-VN')}). Hãy thu hẹp filter để xuất phần còn lại.`)
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Xuất CSV thất bại.')
+      setError(errorText(err, 'Xuất CSV thất bại.'))
     } finally {
       setExporting(false)
     }

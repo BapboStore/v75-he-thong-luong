@@ -25,6 +25,7 @@ import {
   type AttendanceDriver, type AttendanceOffice, type AttendanceSecurity, type AttendanceStatus,
   type AttendanceTechnician, type Department, type DriverSource, type EmployeeFull,
 } from '@/lib/types'
+import { errorText } from '@/lib/utils'
 
 type Khoi = 'office' | 'security' | 'technician' | 'driver'
 
@@ -99,7 +100,7 @@ export default function AttendancePage() {
         if (lockedDept) setDeptId(lockedDept)
         else if (d.length > 0 && !deptId) setDeptId(d[0].id)
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Không tải được danh mục.')
+        setError(errorText(err, 'Không tải được danh mục.'))
       }
     })()
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -141,7 +142,7 @@ export default function AttendancePage() {
       setInfo(`Đã xoá ${n} bản ghi chấm công khối ${KHOI_LABEL[khoi]} tháng ${monthYear}.`)
       setDeleteOpen(false)
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Xoá chấm công thất bại.')
+      setError(errorText(e, 'Xoá chấm công thất bại.'))
     } finally { setDeleting(false) }
   }
 
@@ -331,7 +332,7 @@ function OfficeGrid({ deptId, monthYear, employees, canEdit, canUnlock, onError,
       }
       setRows(byEmp)
     } catch (e) {
-      onError(e instanceof Error ? e.message : 'Không tải được bảng công.')
+      onError(errorText(e, 'Không tải được bảng công.'))
     } finally {
       setLoading(false)
     }
@@ -358,7 +359,7 @@ function OfficeGrid({ deptId, monthYear, employees, canEdit, canUnlock, onError,
         : `Đã lưu ${toSave.length} bản ghi.`)
       await load()
     } catch (e) {
-      onError(e instanceof Error ? e.message : 'Lưu thất bại.')
+      onError(errorText(e, 'Lưu thất bại.'))
     } finally {
       setBusy(false)
     }
@@ -374,7 +375,7 @@ function OfficeGrid({ deptId, monthYear, employees, canEdit, canUnlock, onError,
       onInfo(`Đã chốt ${ids.length} bản ghi.`)
       await load()
     } catch (e) {
-      onError(e instanceof Error ? e.message : 'Chốt thất bại.')
+      onError(errorText(e, 'Chốt thất bại.'))
     } finally {
       setBusy(false)
     }
@@ -389,7 +390,7 @@ function OfficeGrid({ deptId, monthYear, employees, canEdit, canUnlock, onError,
       onInfo(`Đã mở chốt ${ids.length} bản ghi — chuyển về Nháp.`)
       await load()
     } catch (e) {
-      onError(e instanceof Error ? e.message : 'Mở chốt thất bại.')
+      onError(errorText(e, 'Mở chốt thất bại.'))
     } finally {
       setBusy(false)
     }
@@ -485,7 +486,7 @@ function SecurityGrid({ deptId, monthYear, employees, canEdit, canUnlock, onErro
       for (const emp of employees) if (!map[emp.id]) map[emp.id] = buildBlankSecurityRow(emp, deptId, monthYear)
       setRows(map)
     } catch (e) {
-      onError(e instanceof Error ? e.message : 'Không tải được bảng công.')
+      onError(errorText(e, 'Không tải được bảng công.'))
     } finally { setLoading(false) }
   }
 
@@ -510,7 +511,7 @@ function SecurityGrid({ deptId, monthYear, employees, canEdit, canUnlock, onErro
         : `Đã lưu ${toSave.length} bản ghi.`)
       await load()
     } catch (e) {
-      onError(e instanceof Error ? e.message : 'Lưu thất bại.')
+      onError(errorText(e, 'Lưu thất bại.'))
     } finally { setBusy(false) }
   }
 
@@ -524,7 +525,7 @@ function SecurityGrid({ deptId, monthYear, employees, canEdit, canUnlock, onErro
       onInfo(`Đã chốt ${ids.length} bản ghi.`)
       await load()
     } catch (e) {
-      onError(e instanceof Error ? e.message : 'Chốt thất bại.')
+      onError(errorText(e, 'Chốt thất bại.'))
     } finally { setBusy(false) }
   }
 
@@ -537,7 +538,7 @@ function SecurityGrid({ deptId, monthYear, employees, canEdit, canUnlock, onErro
       onInfo(`Đã mở chốt ${ids.length} bản ghi — chuyển về Nháp.`)
       await load()
     } catch (e) {
-      onError(e instanceof Error ? e.message : 'Mở chốt thất bại.')
+      onError(errorText(e, 'Mở chốt thất bại.'))
     } finally { setBusy(false) }
   }
 
@@ -618,7 +619,7 @@ function TechnicianGrid({ deptId, monthYear, employees, canEdit, canUnlock, onEr
       for (const r of data) map[r.employee_id] = { ...r, ghi_chu: r.ghi_chu ?? null }
       for (const emp of employees) if (!map[emp.id]) map[emp.id] = buildBlankTechRow(emp, deptId, monthYear)
       setRows(map)
-    } catch (e) { onError(e instanceof Error ? e.message : 'Không tải được bảng công.') }
+    } catch (e) { onError(errorText(e, 'Không tải được bảng công.')) }
     finally { setLoading(false) }
   }
 
@@ -641,7 +642,7 @@ function TechnicianGrid({ deptId, monthYear, employees, canEdit, canUnlock, onEr
         ? `Đã chuyển ${toSave.length} bản ghi sang ${ATT_STATUS_LABEL[newStatus]}.`
         : `Đã lưu ${toSave.length} bản ghi.`)
       await load()
-    } catch (e) { onError(e instanceof Error ? e.message : 'Lưu thất bại.') }
+    } catch (e) { onError(errorText(e, 'Lưu thất bại.')) }
     finally { setBusy(false) }
   }
 
@@ -654,7 +655,7 @@ function TechnicianGrid({ deptId, monthYear, employees, canEdit, canUnlock, onEr
       await setAttendanceStatus('attendance_technician', ids, 'locked')
       onInfo(`Đã chốt ${ids.length} bản ghi.`)
       await load()
-    } catch (e) { onError(e instanceof Error ? e.message : 'Chốt thất bại.') }
+    } catch (e) { onError(errorText(e, 'Chốt thất bại.')) }
     finally { setBusy(false) }
   }
 
@@ -666,7 +667,7 @@ function TechnicianGrid({ deptId, monthYear, employees, canEdit, canUnlock, onEr
       await setAttendanceStatus('attendance_technician', ids, 'draft')
       onInfo(`Đã mở chốt ${ids.length} bản ghi — chuyển về Nháp.`)
       await load()
-    } catch (e) { onError(e instanceof Error ? e.message : 'Mở chốt thất bại.') }
+    } catch (e) { onError(errorText(e, 'Mở chốt thất bại.')) }
     finally { setBusy(false) }
   }
 
@@ -771,7 +772,7 @@ function DriverGrid({
       }
       setRows(map)
     } catch (e) {
-      onError(e instanceof Error ? e.message : 'Không tải được bảng công.')
+      onError(errorText(e, 'Không tải được bảng công.'))
     } finally { setLoading(false) }
   }
 
@@ -811,7 +812,7 @@ function DriverGrid({
       onInfo(`Đã lưu ${toSave.length} bản ghi nguồn ${editableSource}. Đối chiếu: khớp ${result.matched}, lệch ${result.mismatched}.`)
       await load()
     } catch (e) {
-      onError(e instanceof Error ? e.message : 'Lưu thất bại.')
+      onError(errorText(e, 'Lưu thất bại.'))
     } finally { setBusy(false) }
   }
 
@@ -830,7 +831,7 @@ function DriverGrid({
       await setAttendanceStatus('attendance_driver', ids, 'locked')
       onInfo(`Đã chốt ${ids.length} bản ghi đã khớp 2 nguồn.`)
       await load()
-    } catch (e) { onError(e instanceof Error ? e.message : 'Chốt thất bại.') }
+    } catch (e) { onError(errorText(e, 'Chốt thất bại.')) }
     finally { setBusy(false) }
   }
 
@@ -846,7 +847,7 @@ function DriverGrid({
       await setAttendanceStatus('attendance_driver', ids, 'draft')
       onInfo(`Đã mở chốt ${ids.length} bản ghi — chuyển về Nháp.`)
       await load()
-    } catch (e) { onError(e instanceof Error ? e.message : 'Mở chốt thất bại.') }
+    } catch (e) { onError(errorText(e, 'Mở chốt thất bại.')) }
     finally { setBusy(false) }
   }
 

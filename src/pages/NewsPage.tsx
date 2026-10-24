@@ -29,6 +29,7 @@ import {
   updateNewsPost, uploadNewsCover, ATTACHMENT_MAX_BYTES, type NewsPostInput,
 } from '@/lib/api'
 import { NEWS_CATEGORY_LABEL, type NewsCategory, type NewsPost } from '@/lib/types'
+import { errorText } from '@/lib/utils'
 
 /** Màu nhận diện 3 khối: Chính quyền (xanh dương) · Đảng (đỏ) · Công đoàn (xanh lá). */
 const CATEGORY_STYLE: Record<NewsCategory, { bar: string; text: string; badge: string }> = {
@@ -123,7 +124,7 @@ function PostEditor({ editing, onClose, onSaved }: EditorProps) {
       }
       onSaved()
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Không lưu được bài viết.')
+      setError(errorText(e, 'Không lưu được bài viết.'))
     } finally {
       setBusy(false)
     }
@@ -234,7 +235,7 @@ export default function NewsPage() {
     try {
       setPosts(await listNewsPosts())
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Không tải được bản tin.')
+      setError(errorText(e, 'Không tải được bản tin.'))
     } finally {
       setLoading(false)
     }
@@ -249,7 +250,7 @@ export default function NewsPage() {
       setPosts(prev => prev.filter(x => x.id !== p.id))
       if (reading?.id === p.id) setReading(null)
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Không xoá được bài viết.')
+      setError(errorText(e, 'Không xoá được bài viết.'))
     }
   }
 

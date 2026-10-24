@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Download, ExternalLink, Loader2, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { getOfficeDocUrl } from '@/lib/api'
+import { errorText } from '@/lib/utils'
 
 export interface ViewableFile {
   storage_path: string
@@ -101,7 +102,7 @@ export function DocViewer({ file, onClose }: { file: ViewableFile; onClose: () =
         }
         if (alive) setProgress(doc.numPages > MAX_PAGES ? `Chỉ hiển thị ${MAX_PAGES}/${doc.numPages} trang — bấm Mở tab mới để xem đủ.` : null)
       } catch (e) {
-        if (alive) { setError(e instanceof Error ? e.message : 'Không mở được văn bản.'); setProgress(null) }
+        if (alive) { setError(errorText(e, 'Không mở được văn bản.')); setProgress(null) }
       }
     })()
     return () => {
@@ -115,7 +116,7 @@ export function DocViewer({ file, onClose }: { file: ViewableFile; onClose: () =
     try {
       window.location.href = await getOfficeDocUrl(file.storage_path, file.file_name)
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Không tải được file.')
+      setError(errorText(e, 'Không tải được file.'))
     }
   }
 

@@ -18,6 +18,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { fetchPendingApprovals, listDepartments, type PendingGroup } from '@/lib/api'
 import { RemoteCheckinReview } from '@/components/RemoteCheckinReview'
 import type { Department } from '@/lib/types'
+import { errorText } from '@/lib/utils'
 
 const SOURCE_LABEL: Record<PendingGroup['source'], string> = {
   salary: 'Bảng lương',
@@ -42,7 +43,7 @@ export default function ApprovalsPage() {
       setGroups(g)
       setDepartments(d)
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Không tải được danh sách chờ duyệt.')
+      setError(errorText(e, 'Không tải được danh sách chờ duyệt.'))
     } finally {
       setLoading(false)
     }

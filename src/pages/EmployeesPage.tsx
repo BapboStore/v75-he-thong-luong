@@ -24,6 +24,7 @@ import {
   STATUS_LABEL,
   type Department, type EmployeeFull, type EmployeeStatus, type SalaryGrade,
 } from '@/lib/types'
+import { errorText } from '@/lib/utils'
 
 const STATUS_OPTIONS: EmployeeStatus[] = ['dang_lam_viec','luan_chuyen','da_nghi_huu','da_nghi_viec']
 
@@ -98,7 +99,7 @@ export default function EmployeesPage() {
       setItems(data)
       return data
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Không tải được nhân viên.')
+      setError(errorText(e, 'Không tải được nhân viên.'))
     } finally {
       setLoading(false)
     }
@@ -111,7 +112,7 @@ export default function EmployeesPage() {
         setDepartments(ds)
         setGrades(gs)
       } catch (e) {
-        setError(e instanceof Error ? e.message : 'Không tải được tham chiếu.')
+        setError(errorText(e, 'Không tải được tham chiếu.'))
       }
     })()
   }, [])
@@ -174,7 +175,7 @@ export default function EmployeesPage() {
       setDeleteTarget(null)
       await reload()
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Xoá nhân viên thất bại.')
+      setError(errorText(e, 'Xoá nhân viên thất bại.'))
       setDeleteTarget(null)
     } finally {
       setDeleting(false)
@@ -226,7 +227,7 @@ export default function EmployeesPage() {
       setOpenForm(false)
       await reload()
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Lưu nhân viên thất bại.')
+      setError(errorText(e, 'Lưu nhân viên thất bại.'))
     } finally {
       setSubmitting(false)
     }

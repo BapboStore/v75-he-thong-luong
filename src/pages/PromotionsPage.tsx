@@ -31,6 +31,7 @@ import {
   listUpcomingPromotions, promoteEmployee, adminSendPromotionAlert, type UpcomingPromotionRow,
 } from '@/lib/api'
 import { TableRowSkeleton } from '@/components/ui/skeleton'
+import { errorText } from '@/lib/utils'
 
 const DAYS_OPTIONS = [7, 30, 60, 90, 180] as const
 const PAGE_SIZE = 10
@@ -79,7 +80,7 @@ export default function PromotionsPage() {
       const data = await listUpcomingPromotions(daysAhead)
       setRows(data)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Không tải được danh sách nâng bậc.')
+      setError(errorText(err, 'Không tải được danh sách nâng bậc.'))
     } finally {
       setLoading(false)
     }
@@ -133,7 +134,7 @@ export default function PromotionsPage() {
       setTarget(null)
       await reload()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Nâng bậc thất bại.')
+      setError(errorText(err, 'Nâng bậc thất bại.'))
     } finally {
       setSubmitting(false)
     }
@@ -159,7 +160,7 @@ export default function PromotionsPage() {
           await promoteEmployee(r.employee_id)
           ok.push(r.ho_ten)
         } catch (err) {
-          fail.push(`${r.ho_ten} (${err instanceof Error ? err.message : 'lỗi'})`)
+          fail.push(`${r.ho_ten} (${errorText(err, 'lỗi')})`)
         }
       })
     )
@@ -184,7 +185,7 @@ export default function PromotionsPage() {
       const res = await adminSendPromotionAlert(daysAhead)
       setInfo(res.message)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gửi email thất bại.')
+      setError(errorText(err, 'Gửi email thất bại.'))
     } finally {
       setSendingEmail(false)
     }

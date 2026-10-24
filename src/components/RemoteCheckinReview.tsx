@@ -13,6 +13,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { useAuth } from '@/contexts/AuthContext'
 import { decideRemoteCheckin, listPendingRemoteCheckins, type RemoteCheckinRow } from '@/lib/api'
 import { REMOTE_REASON_LABEL } from '@/lib/dailyAttendance'
+import { errorText } from '@/lib/utils'
 
 const fmtDateTime = (iso: string) =>
   new Date(iso).toLocaleString('vi-VN', {
@@ -42,7 +43,7 @@ export function RemoteCheckinReview({ employeeIds, onDecided, hideWhenEmpty }: {
       setRows(r.filter(x => x.employee_id !== myEmp))
       setError(null)
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Không tải được điểm danh ngoài.')
+      setError(errorText(e, 'Không tải được điểm danh ngoài.'))
     } finally {
       setLoading(false)
     }

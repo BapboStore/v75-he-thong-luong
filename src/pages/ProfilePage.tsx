@@ -17,6 +17,7 @@ import { getMyContact, updateMyContact } from '@/lib/api'
 import { getPushStatus, subscribePush, unsubscribePush } from '@/lib/push'
 import { useAuth } from '@/contexts/AuthContext'
 import { ROLE_LABEL } from '@/lib/types'
+import { errorText } from '@/lib/utils'
 
 /** Khối bật/tắt thông báo đẩy cho THIẾT BỊ đang dùng (v0.27). */
 function PushSettings({ userId }: { userId: string }) {
@@ -39,7 +40,7 @@ function PushSettings({ userId }: { userId: string }) {
         setStatus('subscribed')
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Không thay đổi được cài đặt thông báo.')
+      setError(errorText(e, 'Không thay đổi được cài đặt thông báo.'))
       setStatus(await getPushStatus().catch(() => 'unsupported' as const))
     } finally {
       setBusy(false)
@@ -115,7 +116,7 @@ export default function ProfilePage() {
         setPhone(c.so_dien_thoai ?? '')
         setEmail(c.email ?? '')
       } catch (e) {
-        setError(e instanceof Error ? e.message : 'Không tải được thông tin cá nhân.')
+        setError(errorText(e, 'Không tải được thông tin cá nhân.'))
       } finally {
         setLoading(false)
       }
@@ -132,7 +133,7 @@ export default function ProfilePage() {
       await updateMyContact(phone.trim(), email.trim())
       setDone(true)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Không lưu được thay đổi.')
+      setError(errorText(err, 'Không lưu được thay đổi.'))
     } finally {
       setSaving(false)
     }

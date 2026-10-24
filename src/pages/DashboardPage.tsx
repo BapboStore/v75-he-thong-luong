@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button'
 import { useAuth } from '@/contexts/AuthContext'
 import { fetchDashboardKpi, listMySalaryRecords, type DashboardKpi } from '@/lib/api'
 import { ROLE_LABEL, STATUS_LABEL, type SalaryRecord } from '@/lib/types'
-import { formatDateTime, fmtVND, fmtVNDShort } from '@/lib/utils'
+import { formatDateTime, fmtVND, fmtVNDShort, errorText } from '@/lib/utils'
 import { Skeleton } from '@/components/ui/skeleton'
 import { CheckinCard } from '@/components/CheckinCard'
 
@@ -161,7 +161,7 @@ export default function DashboardPage() {
       setKpi(data)
       setLastRefresh(new Date())
     } catch (e) {
-      setKpiError(e instanceof Error ? e.message : 'Không tải được KPI.')
+      setKpiError(errorText(e, 'Không tải được KPI.'))
     } finally {
       setKpiLoading(false)
     }

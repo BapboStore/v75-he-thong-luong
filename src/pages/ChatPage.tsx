@@ -40,6 +40,7 @@ import {
   type ChatChannel, type ChatMessage, type ChatReaction, type DirectoryEntry,
   type NoteAck, type NoteCategory, type PinnedNote, type ReactionEmoji,
 } from '@/lib/types'
+import { errorText } from '@/lib/utils'
 
 const escRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
@@ -158,7 +159,7 @@ function NoteDialog({ channel, editing, canPinAll, onClose, onSaved }: NoteDialo
       }
       onSaved()
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Không lưu được ghi chú.')
+      setError(errorText(e, 'Không lưu được ghi chú.'))
     } finally {
       setBusy(false)
     }
@@ -364,7 +365,7 @@ export default function ChatPage() {
         await refreshNotesAndAcks()
         if (chs.length > 0) setActiveId(prev => prev || chs[0].id)
       } catch (e) {
-        setError(e instanceof Error ? e.message : 'Không tải được dữ liệu trao đổi.')
+        setError(errorText(e, 'Không tải được dữ liệu trao đổi.'))
       } finally {
         setLoading(false)
       }
@@ -386,7 +387,7 @@ export default function ChatPage() {
           setUnread(prev => { const m = new Map(prev); m.delete(channelId); return m }))
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Không tải được tin nhắn.')
+      setError(errorText(e, 'Không tải được tin nhắn.'))
     } finally {
       setLoadingMsgs(false)
     }
@@ -491,7 +492,7 @@ export default function ChatPage() {
           m.id === editingMsg.id ? { ...m, content, edited_at: new Date().toISOString() } : m))
         setEditingMsg(null); setDraft('')
       } catch (e) {
-        setError(e instanceof Error ? e.message : 'Không sửa được tin nhắn.')
+        setError(errorText(e, 'Không sửa được tin nhắn.'))
       } finally {
         setSending(false)
       }
@@ -517,7 +518,7 @@ export default function ChatPage() {
       scrollToBottom()
       notifyPush('chat_message', msg.id) // thông báo đẩy — fire-and-forget
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Không gửi được tin nhắn.')
+      setError(errorText(e, 'Không gửi được tin nhắn.'))
     } finally {
       setSending(false)
     }
@@ -529,7 +530,7 @@ export default function ChatPage() {
       await deleteChatMessage(id)
       setMessages(prev => prev.map(m => m.id === id ? { ...m, deleted_at: new Date().toISOString() } : m))
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Không gỡ được tin nhắn.')
+      setError(errorText(e, 'Không gỡ được tin nhắn.'))
     }
   }
 
@@ -542,7 +543,7 @@ export default function ChatPage() {
       const extra = await listChatReactions(older.map(m => m.id))
       setReactions(prev => [...prev, ...extra])
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Không tải được tin cũ hơn.')
+      setError(errorText(e, 'Không tải được tin cũ hơn.'))
     }
   }
 
@@ -569,7 +570,7 @@ export default function ChatPage() {
       await deletePinnedNote(n.id)
       setNotes(prev => prev.filter(x => x.id !== n.id))
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Không gỡ được ghi chú.')
+      setError(errorText(e, 'Không gỡ được ghi chú.'))
     }
   }
 
@@ -582,7 +583,7 @@ export default function ChatPage() {
         ack_at: new Date().toISOString(),
       }])
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Không xác nhận được.')
+      setError(errorText(e, 'Không xác nhận được.'))
     }
   }
 
@@ -594,7 +595,7 @@ export default function ChatPage() {
       setChannels(await listChatChannels())
       setActiveId(chId)
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Không mở được cuộc trò chuyện.')
+      setError(errorText(e, 'Không mở được cuộc trò chuyện.'))
     }
   }
 

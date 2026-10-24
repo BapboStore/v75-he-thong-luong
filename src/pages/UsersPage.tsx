@@ -22,6 +22,7 @@ import {
   ROLE_LABEL,
   type AppUser, type Department, type EmployeeFull, type UserRole,
 } from '@/lib/types'
+import { errorText } from '@/lib/utils'
 
 const ROLES: UserRole[] = ['user', 'truong_phong', 'admin_luong', 'admin_he_thong']
 const CCCD_REGEX = /^[0-9]{9,12}$/
@@ -204,7 +205,7 @@ export default function UsersPage() {
       ])
       setUsers(u); setEmployees(e); setDepartments(d)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Không tải được danh sách user.')
+      setError(errorText(err, 'Không tải được danh sách user.'))
     } finally {
       setLoading(false)
     }
@@ -256,7 +257,7 @@ export default function UsersPage() {
       setOpenForm(false)
       await reload()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Lưu user thất bại.')
+      setError(errorText(err, 'Lưu user thất bại.'))
     } finally {
       setSubmitting(false)
     }
@@ -267,7 +268,7 @@ export default function UsersPage() {
       await updateUserRow(u.id, { failed_attempts: 0, locked_until: null })
       await reload()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Reset khoá thất bại.')
+      setError(errorText(err, 'Reset khoá thất bại.'))
     }
   }
 
@@ -289,7 +290,7 @@ export default function UsersPage() {
       setOpenCreate(false)
       await reload()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Tạo tài khoản thất bại.')
+      setError(errorText(err, 'Tạo tài khoản thất bại.'))
     } finally {
       setCreating(false)
     }
@@ -318,7 +319,7 @@ export default function UsersPage() {
         await adminCreateUser({ cccd: e.cccd, role: 'user', department_id: e.department_id ?? undefined, employee_id: e.id })
         ok++
       } catch (err) {
-        fails.push(`${e.ho_ten} (${e.cccd}): ${err instanceof Error ? err.message : 'lỗi'}`)
+        fails.push(`${e.ho_ten} (${e.cccd}): ${errorText(err, 'lỗi')}`)
       }
     }
     setBulkProgress(null)
@@ -336,7 +337,7 @@ export default function UsersPage() {
       setDeleteTarget(null)
       await reload()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Xóa tài khoản thất bại.')
+      setError(errorText(err, 'Xóa tài khoản thất bại.'))
     } finally {
       setDeleting(false)
     }
@@ -354,7 +355,7 @@ export default function UsersPage() {
       setResetTarget(null)
       await reload()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Reset mật khẩu thất bại.')
+      setError(errorText(err, 'Reset mật khẩu thất bại.'))
     } finally {
       setResetting(false)
     }

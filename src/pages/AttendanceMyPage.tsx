@@ -18,6 +18,7 @@ import { listMyAttendance, type MyAttendance } from '@/lib/api'
 import { useAuth } from '@/contexts/AuthContext'
 import { CheckinCard } from '@/components/CheckinCard'
 import { ATT_STATUS_LABEL, type AttendanceStatus } from '@/lib/types'
+import { errorText } from '@/lib/utils'
 
 function StatusBadge({ status }: { status: AttendanceStatus }) {
   const variant = status === 'locked' ? 'success' : status === 'pending' ? 'warning' : 'secondary'
@@ -80,7 +81,7 @@ export default function AttendanceMyPage() {
       try {
         setData(await listMyAttendance(employeeId))
       } catch (e) {
-        setError(e instanceof Error ? e.message : 'Không tải được dữ liệu chấm công.')
+        setError(errorText(e, 'Không tải được dữ liệu chấm công.'))
       } finally {
         setLoading(false)
       }

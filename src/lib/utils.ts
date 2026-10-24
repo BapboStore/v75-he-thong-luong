@@ -5,6 +5,17 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
 }
 
+/**
+ * Thông báo lỗi đọc được cho người dùng. Lỗi Supabase (PostgrestError, lỗi RPC
+ * `raise exception`) KHÔNG phải `instanceof Error` nhưng có `.message` — trước đây
+ * bị nuốt thành câu chung chung (VD từ chối đơn nghỉ đã huỷ chỉ báo "Không xử lý được đơn").
+ */
+export function errorText(e: unknown, fallback: string): string {
+  if (e instanceof Error && e.message) return e.message
+  const m = (e as { message?: unknown } | null)?.message
+  return typeof m === 'string' && m.trim() ? m : fallback
+}
+
 /** Chuyển CCCD thành email kỹ thuật để dùng với Supabase Auth */
 export const cccdToEmail = (cccd: string) => `${cccd}@v75.local`
 

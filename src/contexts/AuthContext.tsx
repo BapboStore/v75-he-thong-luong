@@ -9,7 +9,7 @@ import {
 } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { supabase } from '@/lib/supabase'
-import { cccdToEmail } from '@/lib/utils'
+import { cccdToEmail, errorText } from '@/lib/utils'
 import type { AppUser, AuthProfile, Department, Employee, UserRole } from '@/lib/types'
 
 // =============================================================
@@ -371,7 +371,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       ])
     } catch (e) {
       console.error('[V75] auth.updateUser threw:', e)
-      return { ok: false, message: e instanceof Error ? e.message : 'auth.updateUser exception.' }
+      return { ok: false, message: errorText(e, 'auth.updateUser exception.') }
     }
 
     if (updResp.error) {
@@ -403,7 +403,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     } catch (e) {
       console.warn('[V75] users.update threw:', e)
-      dbWarn = e instanceof Error ? e.message : 'users.update exception.'
+      dbWarn = errorText(e, 'users.update exception.')
     }
 
     // 3. Optimistic update — set must_change_password = false trong local profile

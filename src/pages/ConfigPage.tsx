@@ -15,7 +15,7 @@ import {
 } from '@/components/ui/dialog'
 import { createSalaryConfig, listSalaryConfigs, updateSalaryConfig } from '@/lib/api'
 import { useAuth } from '@/contexts/AuthContext'
-import { fmtVND, formatDateTime } from '@/lib/utils'
+import { fmtVND, formatDateTime, errorText } from '@/lib/utils'
 import type { SalaryConfig } from '@/lib/types'
 
 interface FormState {
@@ -91,7 +91,7 @@ export default function ConfigPage() {
         }))
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Không tải được cấu hình.')
+      setError(errorText(e, 'Không tải được cấu hình.'))
     } finally {
       setLoading(false)
     }
@@ -152,7 +152,7 @@ export default function ConfigPage() {
       setEditId(null)
       await reload()
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Lưu cấu hình thất bại.')
+      setError(errorText(e, 'Lưu cấu hình thất bại.'))
     } finally {
       setSubmitting(false)
     }

@@ -10,7 +10,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { listMySalaryRecords } from '@/lib/api'
 import { useAuth } from '@/contexts/AuthContext'
 import { ORG, AUTHOR } from '@/lib/org'
-import { fmtVND } from '@/lib/utils'
+import { fmtVND, errorText } from '@/lib/utils'
 import { exportPayslipToPdf } from '@/lib/pdf'
 import { NGACH_HD235 } from '@/lib/payroll'
 import { SR_STATUS_LABEL, type SalaryRecord, type SalaryRecordStatus } from '@/lib/types'
@@ -44,7 +44,7 @@ export default function PayslipPage() {
         setRecords(data)
         if (data.length > 0 && !selectedMonth) setSelectedMonth(data[0].month_year)
       } catch (e) {
-        setError(e instanceof Error ? e.message : 'Không tải được phiếu lương.')
+        setError(errorText(e, 'Không tải được phiếu lương.'))
       } finally {
         setLoading(false)
       }
@@ -69,7 +69,7 @@ export default function PayslipPage() {
         hoTen: current.ho_ten,
       })
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Không xuất được PDF.')
+      setError(errorText(e, 'Không xuất được PDF.'))
     } finally {
       setExporting(false)
     }

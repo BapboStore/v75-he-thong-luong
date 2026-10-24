@@ -34,7 +34,7 @@ import {
   Table, TableBody, TableCell, TableEmpty, TableHead, TableHeader, TableRow,
 } from '@/components/ui/table'
 import { useAuth } from '@/contexts/AuthContext'
-import { fmtVND } from '@/lib/utils'
+import { fmtVND, errorText } from '@/lib/utils'
 import { ORG } from '@/lib/org'
 import { soTienBangChu } from '@/lib/vnWords'
 import {
@@ -127,7 +127,7 @@ function PrintPreviewDialog({ title, fileName, orientation = 'landscape', onClos
         await exportMiaElementToPdf({ source: ref.current, fileName, title, orientation })
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Không xuất được PDF.')
+      setError(errorText(e, 'Không xuất được PDF.'))
     } finally {
       setBusy(false)
     }
@@ -140,7 +140,7 @@ function PrintPreviewDialog({ title, fileName, orientation = 'landscape', onClos
       try {
         await printFuelWithInvoices(ref.current, orientation, invoiceAppendix.files, fetchInvoiceBlob)
       } catch (e) {
-        setError(e instanceof Error ? e.message : 'Không in được.')
+        setError(errorText(e, 'Không in được.'))
       } finally {
         setBusy(false)
       }
@@ -155,7 +155,7 @@ function PrintPreviewDialog({ title, fileName, orientation = 'landscape', onClos
     try {
       await onExportWord()
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Không xuất được Word.')
+      setError(errorText(e, 'Không xuất được Word.'))
     } finally {
       setBusy(false)
     }
@@ -590,7 +590,7 @@ function AttachmentsDialog({
       }
       onChanged()
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Không tải được file.')
+      setError(errorText(e, 'Không tải được file.'))
     } finally {
       setBusy(false)
       if (inputRef.current) inputRef.current.value = ''
@@ -603,7 +603,7 @@ function AttachmentsDialog({
       await deleteMiaInvoiceFile(f.id, f.storage_path)
       onChanged()
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Không xoá được file.')
+      setError(errorText(e, 'Không xoá được file.'))
     }
   }
 
@@ -612,7 +612,7 @@ function AttachmentsDialog({
       const url = await getMiaInvoiceUrl(f.storage_path)
       window.open(url, '_blank', 'noopener')
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Không mở được file.')
+      setError(errorText(e, 'Không mở được file.'))
     }
   }
 
@@ -783,12 +783,12 @@ function FuelTab({ batch, batchId, editable, items, files, onItemsChange, onFile
     try {
       const created = await createMiaFuelItem({ batch_id: batchId, tong_cong: 0 })
       onItemsChange([created, ...items])
-    } catch (e) { setError(e instanceof Error ? e.message : 'Không thêm được dòng.') }
+    } catch (e) { setError(errorText(e, 'Không thêm được dòng.')) }
   }
   const delRow = async (id: string) => {
     if (!confirm('Xoá dòng hoá đơn xăng dầu này?')) return
     try { await deleteMiaFuelItem(id); onItemsChange(items.filter(i => i.id !== id)) }
-    catch (e) { setError(e instanceof Error ? e.message : 'Không xoá được dòng.') }
+    catch (e) { setError(errorText(e, 'Không xoá được dòng.')) }
   }
 
   /** Tải hoá đơn lên → đọc dữ liệu → tạo luôn 1 dòng mới điền sẵn, đưa lên đầu bảng. */
@@ -818,7 +818,7 @@ function FuelTab({ batch, batchId, editable, items, files, onItemsChange, onFile
         setError('Đã đính kèm file nhưng không đọc được số liệu tự động — vui lòng nhập tay dòng vừa thêm ở đầu bảng.')
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Không tải được hoá đơn.')
+      setError(errorText(e, 'Không tải được hoá đơn.'))
     } finally {
       setUploading(false)
       if (inputRef.current) inputRef.current.value = ''
@@ -868,7 +868,7 @@ function FuelTab({ batch, batchId, editable, items, files, onItemsChange, onFile
       </div>
       {showPrint && (
         <PrintPreviewDialog title="Bảng kê xăng dầu" fileName={`BangKeXangDau_MiaDot${batch.mia_dot}_${batch.employee_name ?? ''}`} onClose={() => setShowPrint(false)}
-          onExportExcel={() => void exportMiaExcelStyled(`BangKeXangDau_MiaDot${batch.mia_dot}_${batch.employee_name ?? ''}`, fuelToExcel(batch, items)).catch(e => alert(e instanceof Error ? e.message : 'Không xuất được Excel.'))}
+          onExportExcel={() => void exportMiaExcelStyled(`BangKeXangDau_MiaDot${batch.mia_dot}_${batch.employee_name ?? ''}`, fuelToExcel(batch, items)).catch(e => alert(errorText(e, 'Không xuất được Excel.')))}
           onExportWord={() => exportFuelWordWithInvoices({
             html: fuelToWordHtml(batch, items), title: 'Bảng kê xăng dầu',
             fileName: `BangKeXangDau_MiaDot${batch.mia_dot}_${batch.employee_name ?? ''}`,
@@ -984,7 +984,7 @@ function VetcImportDialog({ batch, items, onClose, onImported }: {
       setParsed(result)
       setAggregate(aggregateVetcByMonth(inRange))
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Không đọc được file.')
+      setError(errorText(e, 'Không đọc được file.'))
     } finally {
       setBusy(false)
       if (inputRef.current) inputRef.current.value = ''
@@ -1025,7 +1025,7 @@ function VetcImportDialog({ batch, items, onClose, onImported }: {
       onImported(current)
       onClose()
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Không nhập được dữ liệu.')
+      setError(errorText(e, 'Không nhập được dữ liệu.'))
     } finally {
       setBusy(false)
     }
@@ -1110,12 +1110,12 @@ function TollTab({ batch, batchId, editable, items, files, onItemsChange, onFile
 
   const addRow = async () => {
     try { const created = await createMiaTollItem({ batch_id: batchId }); onItemsChange([created, ...items]) }
-    catch (e) { setError(e instanceof Error ? e.message : 'Không thêm được dòng.') }
+    catch (e) { setError(errorText(e, 'Không thêm được dòng.')) }
   }
   const delRow = async (id: string) => {
     if (!confirm('Xoá dòng phí cầu đường này?')) return
     try { await deleteMiaTollItem(id); onItemsChange(items.filter(i => i.id !== id)) }
-    catch (e) { setError(e instanceof Error ? e.message : 'Không xoá được dòng.') }
+    catch (e) { setError(errorText(e, 'Không xoá được dòng.')) }
   }
 
   /** Đính kèm chứng từ (vé/biên lai) → đọc được gì thì tạo dòng mới điền sẵn, đưa lên đầu bảng. */
@@ -1143,7 +1143,7 @@ function TollTab({ batch, batchId, editable, items, files, onItemsChange, onFile
         setError('Đã đính kèm file nhưng không đọc được số liệu tự động — vui lòng nhập tay dòng vừa thêm ở đầu bảng.')
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Không tải được chứng từ.')
+      setError(errorText(e, 'Không tải được chứng từ.'))
     } finally {
       setUploading(false)
       if (inputRef.current) inputRef.current.value = ''
@@ -1198,7 +1198,7 @@ function TollTab({ batch, batchId, editable, items, files, onItemsChange, onFile
       </div>
       {showPrint && (
         <PrintPreviewDialog title="Bảng kê phí cầu đường" fileName={`BangKeCauDuong_MiaDot${batch.mia_dot}_${batch.employee_name ?? ''}`} onClose={() => setShowPrint(false)}
-          onExportExcel={() => void exportMiaExcelStyled(`BangKeCauDuong_MiaDot${batch.mia_dot}_${batch.employee_name ?? ''}`, tollToExcel(batch, items)).catch(e => alert(e instanceof Error ? e.message : 'Không xuất được Excel.'))}
+          onExportExcel={() => void exportMiaExcelStyled(`BangKeCauDuong_MiaDot${batch.mia_dot}_${batch.employee_name ?? ''}`, tollToExcel(batch, items)).catch(e => alert(errorText(e, 'Không xuất được Excel.')))}
           onExportWord={() => exportHtmlToWord(tollToWordHtml(batch, items), 'Bảng kê phí cầu đường', `BangKeCauDuong_MiaDot${batch.mia_dot}_${batch.employee_name ?? ''}`)}>
           <TollPrintContent batch={batch} items={items} />
         </PrintPreviewDialog>
@@ -1292,12 +1292,12 @@ function OvernightTab({ batch, batchId, editable, items, files, onItemsChange, o
 
   const addRow = async () => {
     try { const created = await createMiaOvernightItem({ batch_id: batchId }); onItemsChange([created, ...items]) }
-    catch (e) { setError(e instanceof Error ? e.message : 'Không thêm được dòng.') }
+    catch (e) { setError(errorText(e, 'Không thêm được dòng.')) }
   }
   const delRow = async (id: string) => {
     if (!confirm('Xoá dòng lưu đêm này?')) return
     try { await deleteMiaOvernightItem(id); onItemsChange(items.filter(i => i.id !== id)) }
-    catch (e) { setError(e instanceof Error ? e.message : 'Không xoá được dòng.') }
+    catch (e) { setError(errorText(e, 'Không xoá được dòng.')) }
   }
 
   /** Đính kèm hoá đơn lưu trú → đọc được gì thì tạo dòng mới điền sẵn, đưa lên đầu bảng. */
@@ -1322,7 +1322,7 @@ function OvernightTab({ batch, batchId, editable, items, files, onItemsChange, o
       onFilesChange()
       setError('Đã tạo dòng mới — số đêm và phụ cấp/đêm cần nhập tay (hoá đơn lưu trú không tự suy ra được 2 số này).')
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Không tải được hoá đơn.')
+      setError(errorText(e, 'Không tải được hoá đơn.'))
     } finally {
       setUploading(false)
       if (inputRef.current) inputRef.current.value = ''
@@ -1371,7 +1371,7 @@ function OvernightTab({ batch, batchId, editable, items, files, onItemsChange, o
       </div>
       {showPrint && (
         <PrintPreviewDialog title="Bảng kê thanh toán lưu đêm" fileName={`BangKeLuuDem_MiaDot${batch.mia_dot}_${batch.employee_name ?? ''}`} onClose={() => setShowPrint(false)}
-          onExportExcel={() => void exportMiaExcelStyled(`BangKeLuuDem_MiaDot${batch.mia_dot}_${batch.employee_name ?? ''}`, overnightToExcel(batch, items)).catch(e => alert(e instanceof Error ? e.message : 'Không xuất được Excel.'))}
+          onExportExcel={() => void exportMiaExcelStyled(`BangKeLuuDem_MiaDot${batch.mia_dot}_${batch.employee_name ?? ''}`, overnightToExcel(batch, items)).catch(e => alert(errorText(e, 'Không xuất được Excel.')))}
           onExportWord={() => exportHtmlToWord(overnightToWordHtml(batch, items), 'Bảng kê thanh toán lưu đêm', `BangKeLuuDem_MiaDot${batch.mia_dot}_${batch.employee_name ?? ''}`)}>
           <OvernightPrintContent batch={batch} items={items} />
         </PrintPreviewDialog>
@@ -1404,20 +1404,20 @@ function SummaryTab({
   const load = useCallback(async () => {
     setLoading(true)
     try { setTotals(await fetchMiaBatchTotals(batch.id)) }
-    catch (e) { setError(e instanceof Error ? e.message : 'Không tính được tổng số tiền.') }
+    catch (e) { setError(errorText(e, 'Không tính được tổng số tiền.')) }
     finally { setLoading(false) }
   }, [batch.id])
   useEffect(() => { void load() }, [load])
 
   const saveHeader = async (patch: Partial<MiaBatchInput>) => {
     try { const updated = await updateMiaBatch(batch.id, patch); onBatchChange(updated) }
-    catch (e) { setError(e instanceof Error ? e.message : 'Không lưu được thay đổi.') }
+    catch (e) { setError(errorText(e, 'Không lưu được thay đổi.')) }
   }
 
   const onSubmit = async () => {
     setBusy(true); setError(null)
     try { await submitMiaBatch(batch.id); onSubmitted() }
-    catch (e) { setError(e instanceof Error ? e.message : 'Không nộp được đợt.') }
+    catch (e) { setError(errorText(e, 'Không nộp được đợt.')) }
     finally { setBusy(false) }
   }
 
@@ -1425,14 +1425,14 @@ function SummaryTab({
     if (decide === null) return
     setBusy(true); setError(null)
     try { await decideMiaBatch(batch.id, decide, note.trim() || undefined); setDecide(null); setNote(''); onDecided() }
-    catch (e) { setError(e instanceof Error ? e.message : 'Không xử lý được đợt.') }
+    catch (e) { setError(errorText(e, 'Không xử lý được đợt.')) }
     finally { setBusy(false) }
   }
 
   const onConfirmPaid = async () => {
     setBusy(true); setError(null)
     try { await markMiaBatchPaid(batch.id, note.trim() || undefined); onPaid() }
-    catch (e) { setError(e instanceof Error ? e.message : 'Không đánh dấu được đã thanh toán.') }
+    catch (e) { setError(errorText(e, 'Không đánh dấu được đã thanh toán.')) }
     finally { setBusy(false) }
   }
 
@@ -1574,7 +1574,7 @@ function BatchDetail({ batch: initialBatch, canApprove, canMarkPaid, onBack, onR
         listMiaOvernightItems(batch.id), listMiaInvoiceFiles(batch.id),
       ])
       setFuelItems(f); setTollItems(t); setOvernightItems(o); setFiles(i)
-    } catch (e) { setError(e instanceof Error ? e.message : 'Không tải được dữ liệu đợt.') }
+    } catch (e) { setError(errorText(e, 'Không tải được dữ liệu đợt.')) }
     finally { setLoading(false) }
   }, [batch.id])
   useEffect(() => { void loadAll() }, [loadAll])
@@ -1682,7 +1682,7 @@ function NewBatchDialog({ lastBatch, onClose, onCreated }: {
         bien_so: bienSo.trim() || null, gddd_so: gdddSo.trim() || null,
       })
       onCreated(created)
-    } catch (e) { setError(e instanceof Error ? e.message : 'Không tạo được đợt thanh toán.') }
+    } catch (e) { setError(errorText(e, 'Không tạo được đợt thanh toán.')) }
     finally { setBusy(false) }
   }
 
@@ -1739,7 +1739,7 @@ export default function MiaPaymentPage() {
       if (canApprove) jobs.push(listPendingMiaBatches().then(setPending))
       if (canMarkPaid) jobs.push(listApprovedMiaBatches().then(setApproved))
       await Promise.all(jobs)
-    } catch (e) { setError(e instanceof Error ? e.message : 'Không tải được danh sách đợt thanh toán.') }
+    } catch (e) { setError(errorText(e, 'Không tải được danh sách đợt thanh toán.')) }
     finally { setLoading(false) }
   }, [employeeId, canApprove, canMarkPaid])
   useEffect(() => { void load() }, [load])
@@ -1747,7 +1747,7 @@ export default function MiaPaymentPage() {
   const onDeleteBatch = async (b: MiaPaymentBatch) => {
     if (!confirm(`Xoá đợt Mia ${b.mia_dot} (nháp)? Không thể hoàn tác.`)) return
     try { await deleteMiaBatch(b.id); setMine(prev => prev.filter(x => x.id !== b.id)) }
-    catch (e) { setError(e instanceof Error ? e.message : 'Không xoá được đợt.') }
+    catch (e) { setError(errorText(e, 'Không xoá được đợt.')) }
   }
 
   if (!employeeId && !canApprove && !canMarkPaid) {

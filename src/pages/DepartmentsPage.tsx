@@ -20,6 +20,7 @@ import { TableRowSkeleton } from '@/components/ui/skeleton'
 import {
   DEPT_TYPE_LABEL, type Department, type DepartmentSalaryType,
 } from '@/lib/types'
+import { errorText } from '@/lib/utils'
 
 interface FormState {
   id?: string
@@ -48,7 +49,7 @@ export default function DepartmentsPage() {
       const data = await listDepartments()
       setItems(data)
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Không tải được phòng ban.')
+      setError(errorText(e, 'Không tải được phòng ban.'))
     } finally {
       setLoading(false)
     }
@@ -95,7 +96,7 @@ export default function DepartmentsPage() {
       setOpenForm(false)
       await reload()
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Lưu phòng ban thất bại.')
+      setError(errorText(e, 'Lưu phòng ban thất bại.'))
     } finally {
       setSubmitting(false)
     }
@@ -107,7 +108,7 @@ export default function DepartmentsPage() {
       await setDepartmentActive(d.id, !d.is_active)
       await reload()
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Không đổi được trạng thái.')
+      setError(errorText(e, 'Không đổi được trạng thái.'))
     }
   }
 

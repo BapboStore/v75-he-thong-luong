@@ -14,6 +14,7 @@ import {
 } from '@/components/ui/dialog'
 import { deleteSalaryGrades, listSalaryGrades, upsertSalaryGrades } from '@/lib/api'
 import type { SalaryGrade } from '@/lib/types'
+import { errorText } from '@/lib/utils'
 
 /**
  * v0.32.0 — Quản lý hệ thống ngạch – bậc – hệ số (RULE-02).
@@ -71,7 +72,7 @@ export default function GradesPage() {
     try {
       setGrades(await listSalaryGrades())
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Không tải được bảng ngạch bậc.')
+      setError(errorText(e, 'Không tải được bảng ngạch bậc.'))
     } finally {
       setLoading(false)
     }
@@ -119,7 +120,7 @@ export default function GradesPage() {
     try {
       await deleteSalaryGrades(grp.grades.map(g => g.id))
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Xoá ngạch thất bại.')
+      setError(errorText(e, 'Xoá ngạch thất bại.'))
     }
     await reload()
   }
@@ -188,7 +189,7 @@ export default function GradesPage() {
       setOpenForm(false)
       setEditCode(null)
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Lưu ngạch thất bại.')
+      setError(errorText(e, 'Lưu ngạch thất bại.'))
     } finally {
       setSubmitting(false)
       await reload()

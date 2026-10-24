@@ -22,6 +22,7 @@ import {
 import { importEmployeesBulk, listEmployeeCccds, type BulkImportResult } from '@/lib/api'
 import type { Department, SalaryGrade } from '@/lib/types'
 import type { ImportRowResult } from '@/lib/importEmployees'
+import { errorText } from '@/lib/utils'
 
 interface Props {
   open: boolean
@@ -57,7 +58,7 @@ export function ImportEmployeesDialog({ open, onClose, onImported, grades, depar
       const { downloadEmployeeImportTemplate } = await import('@/lib/importEmployees')
       downloadEmployeeImportTemplate(grades, departments)
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Không tạo được file mẫu.')
+      setError(errorText(e, 'Không tạo được file mẫu.'))
     }
   }
 
@@ -75,7 +76,7 @@ export function ImportEmployeesDialog({ open, onClose, onImported, grades, depar
       setRows(parsed.rows)
       setFileName(f.name)
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Không đọc được file Excel.')
+      setError(errorText(e, 'Không đọc được file Excel.'))
       reset()
     } finally {
       setBusy(null)
@@ -103,7 +104,7 @@ export function ImportEmployeesDialog({ open, onClose, onImported, grades, depar
       setResult(res)
       onImported()
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Import thất bại.')
+      setError(errorText(e, 'Import thất bại.'))
     } finally {
       setBusy(null)
     }

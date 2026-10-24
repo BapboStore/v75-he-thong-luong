@@ -7,6 +7,7 @@ import { Label } from '@/components/ui/label'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { useAuth } from '@/contexts/AuthContext'
+import { errorText } from '@/lib/utils'
 
 const PASSWORD_RULES = [
   { test: (p: string) => p.length >= 8,                label: 'Tối thiểu 8 ký tự' },
@@ -56,7 +57,7 @@ export default function ChangePasswordPage() {
         navigate('/', { replace: true })
       }, 1500)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Lỗi không xác định khi đổi mật khẩu.')
+      setError(errorText(err, 'Lỗi không xác định khi đổi mật khẩu.'))
     } finally {
       setSubmitting(false)
     }

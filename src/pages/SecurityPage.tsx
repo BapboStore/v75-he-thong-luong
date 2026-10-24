@@ -21,7 +21,7 @@ import {
   Table, TableBody, TableCell, TableEmpty, TableHead, TableHeader, TableRow,
 } from '@/components/ui/table'
 import { listUsers } from '@/lib/api'
-import { formatDateTime } from '@/lib/utils'
+import { formatDateTime, errorText } from '@/lib/utils'
 import { ROLE_LABEL, type AppUser } from '@/lib/types'
 
 function StatCard({ icon, label, value, warn }: {
@@ -48,7 +48,7 @@ export default function SecurityPage() {
     try {
       setUsers(await listUsers())
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Không tải được danh sách tài khoản.')
+      setError(errorText(e, 'Không tải được danh sách tài khoản.'))
     } finally {
       setLoading(false)
     }

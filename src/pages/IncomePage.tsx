@@ -23,7 +23,7 @@ import {
 } from '@/components/ui/table'
 import { listMySalaryRecords } from '@/lib/api'
 import { useAuth } from '@/contexts/AuthContext'
-import { fmtVND, fmtVNDShort } from '@/lib/utils'
+import { fmtVND, fmtVNDShort, errorText } from '@/lib/utils'
 import { SR_STATUS_LABEL, type SalaryRecord, type SalaryRecordStatus } from '@/lib/types'
 
 function num(v: unknown): number {
@@ -97,7 +97,7 @@ export default function IncomePage() {
       try {
         setRecords(await listMySalaryRecords(employeeId))
       } catch (e) {
-        setError(e instanceof Error ? e.message : 'Không tải được dữ liệu thu nhập.')
+        setError(errorText(e, 'Không tải được dữ liệu thu nhập.'))
       } finally {
         setLoading(false)
       }
