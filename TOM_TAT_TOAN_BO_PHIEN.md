@@ -1,6 +1,6 @@
 # V75 Hệ thống lương — Tóm tắt toàn bộ phiên làm việc
 
-> **Cập nhật lần cuối: Ca 28 — 2026-10-22**
+> **Cập nhật lần cuối: Ca 29 — 2026-10-24** (bàn giao sang Ca 30)
 > Đọc TOÀN BỘ mục I + II trước khi bắt đầu ca mới. Không cần đọc phần lịch sử phiên cũ.
 
 ---
@@ -79,6 +79,17 @@ Supabase CLI phải dùng **Personal Access Token** (không dùng browser vì Ed
 | 030 daily_attendance | ✓ Applied 2026-10-11 — attendance_sites/holidays/checkins/daily/sync_config + checkin_identity_map; RPC attendance_check_in, checkin_import_rows, checkin_map_identity, checkin_sync_secret_ok; pg_net; Vault secret `checkin_sync_secret`; cron `v75_checkin_gsheet_sync` 30' (đã gỡ ở 031). Verify: anon bị chặn mọi bảng/RPC |
 | 031 checkin_to_daily | ✓ Applied 2026-10-21 — trigger `trg_checkin_to_daily`: điểm danh hợp lệ → ô công ngày 'X' nếu trống (không ghi đè nhập tay) + backfill + tắt cron/sync Google Sheet |
 | 032 page_access | ✓ Applied 2026-10-21 — bảng `page_access` (roles/allow_users/deny_users), RLS đọc authenticated, ghi admin_he_thong. KHÔNG anon |
+| 033 checkin_antifraud | ✓ Applied 2026-10-22 — IP mạng cơ quan (`attendance_sites.allowed_ips`, đọc header `cf-connecting-ip`; KHÔNG dùng x-forwarded-for vì client khai giả được) + `device_id`/`client_ip`/`flags` (shared_device, new_device) trên attendance_checkins. Trụ sở 1 = 116.96.46.120 |
+| 034 checkin_strict_toggle | ✓ Applied 2026-10-22 — `attendance_sync_config.strict_checkin` (đang TẮT theo user: máy tính dùng GPS như cũ) |
+| 035 checkin_remote | ✓ Applied 2026-10-22 — điểm danh ngoài chờ duyệt: RPC `attendance_check_in_remote` + `attendance_remote_decide` + hàm cờ chung `attendance_device_flags` |
+| 036 employee_dept_history | ✓ Applied 2026-10-22 — lịch sử công tác theo tháng + RPC `employee_transfer`/`employee_transfer_delete` + trigger + dựng lại từ activity_logs |
+| 037 dept_history_tp_read | ✓ Applied 2026-10-22 — TP đọc đủ lịch sử NV từng thuộc phòng mình (`employee_ever_in_dept`) |
+| 038 guard_shift_book | ✓ Applied 2026-10-23 — Sổ giao ca bảo vệ `guard_shift_logs` + RPC `guard_shift_sign` + trigger khoá sau ký; quyền `is_guard_book_user`/`is_guard_book_commander` |
+| 039 user_dept_follow_transfer | ✓ Applied 2026-10-23 — đổi phòng NV ⇒ users.department_id (vai trò user) đổi theo; cron `v75_sync_employee_depts` 17:10 UTC |
+| 040 guard_roster | ✓ Applied 2026-10-23 — Lịch trực bảo vệ `guard_rosters` + RPC `guard_roster_members` |
+| 041 guard_roster_links | ✓ Applied 2026-10-24 — RPC `guard_roster_leaves` + `guard_roster_to_daily` |
+
+> **Cách áp migration ca 29:** `supabase db query --linked -f <file>` rồi `supabase migration repair <số> --status applied --linked`. Trước khi áp: chạy thử cả file trong `begin; … rollback;` có giả lập vai trò bằng `set_config('request.jwt.claims', …)` + `set_config('role','authenticated', true)`. `supabase db query` chỉ trả kết quả câu lệnh CUỐI — gom kết quả kiểm tra vào bảng tạm rồi select ở cuối.
 
 > **Lịch sử migration CLI:** trước ca 21A remote history RỖNG (001–011 áp thủ công qua SQL Editor, không track). Ca 21A đã `supabase migration repair --status applied 001..011` rồi `db push` 012–015 → nay `supabase migration list` khớp local↔remote.
 >
@@ -224,6 +235,7 @@ CLAUDE.md                     Thông tin nhạy cảm + quy trình (gitignore)
 | 22 (2026-07-16→18) | **Phiên lớn v0.17.1→0.27.0**: dọn repo 47 file + lint sạch · nhóm A trải nghiệm NV (income/my-attendance/profile) + nhóm B (dark mode, logo thật, PWA) · nhóm C/D/E (so sánh kỳ, cảnh báo bất thường, /approvals, /security, log login/logout, vitest) · Module 6 chat GĐ1-3 (kênh + ghim → reaction/file/ack → DM/@mention) · Bản tin 3 khối · Nghỉ phép định mức · Web Push · vá bảo mật anon (021) · migrations 017–025 ✓ | — | ✓ XONG |
 | 23 (2026-09-22) | **Module 7 Thanh toán Mia** trọn gói: /mia-payment (migration 026) + bóc tách hoá đơn PDF/XML + đính kèm tự điền dòng (3 bảng kê) + In/Tải PDF/Word/Excel (mẫu C24-HD/C17-HD/phí cầu đường, ExcelJS có style) + nhập file VETC/gửi xe cho Cầu đường + PWA iOS + sửa lỗi in bị cắt xén (v0.29.0→0.29.5). Môi trường build sandbox KHÔNG ổn định (esbuild/Node crash ngẫu nhiên hết bộ nhớ) — phải `rm -rf dist` + verify nội dung trước mỗi lần deploy. | ~cao (nhiều vòng) | ✓ XONG (còn 1 TODO chưa test tay) |
 | 24 (2026-09-22) | Verify tay v0.29.5 (đăng nhập thật, xác nhận hết lỗi cắt xén) → **v0.30.0**: gộp hoá đơn đính kèm làm phụ lục PDF/In cho riêng bảng kê Xăng dầu (`buildElementPdf` tách khỏi `exportElementToPdf` trong pdf.ts, `exportFuelPdfWithInvoices`/`printFuelWithInvoices` trong miaExport.ts, render qua pdfjs-dist). Test tay đầy đủ bằng trình duyệt (tạo đợt thử + đính kèm PDF test + bấm Tải PDF/In, xoá đợt thử sau khi xong). NV báo lại 2 lỗi ngay sau đó → **v0.30.1**: fix bóc tách XML sai số tiền x100 (`parseXmlMoney` mới, tách khỏi `parseVnMoney` dành cho PDF) + đổi phụ lục XML từ liệt kê tên file sang bảng dữ liệu đầy đủ, dùng bảng DOM thật cho nhánh In (không rasterize, tránh lặp lại lỗi cắt trang). Test tay bằng file XML mẫu có số thập phân thật + kiểm tra DOM phụ lục qua stub `window.print`. | ~55% | ✓ XONG |
+| 29 (2026-10-22→24) | **v0.37.0 → v0.42.1** (10 bản, migrations 033–041): lưới chấm công ngày kẻ đậm + T7 vàng/CN cam · chống điểm danh hộ (IP cơ quan, mã thiết bị, cờ cảnh báo; công tắc kiểm soát chặt đang TẮT) · điểm danh ngoài chờ TP duyệt · lịch sử công tác theo tháng (bảng lương/chấm công tháng cũ không mất NV đã chuyển; phòng tài khoản NV tự đổi theo) · **Sổ giao ca bảo vệ** /guard-shift · **Lịch trực bảo vệ** /guard-roster (xếp xoay ca, tự điền P từ đơn nghỉ, chuyển sang chấm công) · fix từ chối đơn nghỉ + `errorText()` hiện đúng lỗi Supabase ở 113 chỗ. Mọi migration đều chạy thử rollback trước khi áp. CHƯA verify UI thật (không đăng nhập được). | — | ✓ XONG |
 | 25 (2026-09-23) | NV báo tiếp 2 lỗi + 2 yêu cầu mới → **v0.31.0**: (1) fix đơn vị bán PDF đọc sai — viết lại `pdfToText()` dựng lại xuống dòng thật theo toạ độ Y của text-item pdfjs (trước đó nối hết thành 1 dòng khiến regex nuốt nhầm dòng khác); (2) fix XML không ra số lít — `findFuelSoLuongXml()` ghép SLuong+DVTinh cùng dòng hàng, lọc đơn vị "lít"; (3) font Times New Roman cỡ 14 cho In + Tải Word (không đụng bản xem trước/Tải PDF); (4) `exportFuelWordWithInvoices()` gộp hoá đơn đính kèm vào file Word (ảnh cho PDF, bảng dữ liệu cho XML) — giống PDF/In, chỉ Xăng dầu. Test qua console `import()` module trực tiếp (không cần đăng nhập) xác nhận regex + so_luong + CSS Word đều đúng; KHÔNG test được qua click UI thật (mất session đăng nhập cache, không có mật khẩu) — đề nghị V75 tự bấm thử Tải Word/In có đính kèm PDF thật 1 lần. Phát hiện thêm: máy build KHÔNG có pagefile — build liên tục OOM, phải tắt tạm `sourcemap` trong vite.config.ts cho lần build rồi trả lại nguyên trạng trước khi commit. | ~50% | ✓ XONG (còn 1 TODO: V75 tự verify UI thật) |
 
 ### ⛔ TẠM DỪNG DEPLOY FRONTEND (quyết định user 2026-10-11)
@@ -236,13 +248,15 @@ CLAUDE.md                     Thông tin nhạy cảm + quy trình (gitignore)
 - v0.36.0 gồm: điểm danh theo tài khoản → tự X công ngày (mig 031), bỏ Google Sheet/Excel, trang /permissions phân quyền trang (mig 032), nút tạo TK hàng loạt. Đã áp 031+032. Đã tạo 77 TK NV (CCCD / 8888V75, buộc đổi MK) bằng `supabase/scripts/create-employee-accounts.mjs` → 81/81 NV đang làm việc có TK.
 - Edge Function `checkin-sync-gsheet` vẫn ACTIVE (cron đã gỡ) — có thể `supabase functions delete checkin-sync-gsheet`.
 
-### ▶ VIỆC CÒN MỞ (Ca 29 làm tiếp)
-1. Theo dõi ticket Nhân Hòa **TIC1084993** — gỡ chặn tường lửa IP Viettel 171.224.180.131 (máy đó báo ERR_CONNECTION_TIMED_OUT). Gỡ xong kiểm tra lại máy đó.
-2. User đổi mật khẩu cPanel ngay trong cPanel (Password & Security) rồi cập nhật `.env.deploy` — mật khẩu cũ đã lộ trong chat.
-3. Khoá các trang chưa xong ở /permissions trước khi phát link cho NV (user tự làm).
-4. Push commit v0.36.0 lên GitHub khi user bảo (gộp 2 commit remote trước, không force).
-5. Có thể xoá Edge Function `checkin-sync-gsheet` (không còn dùng) — chờ user đồng ý.
-6. Chưa verify tay UI thật: điểm danh GPS trên điện thoại, trang /permissions, nút tạo TK hàng loạt (cần đăng nhập thật).
+### ▶ VIỆC CÒN MỞ (Ca 30 làm tiếp)
+1. **Chờ user báo tháng chuyển công tác thật** của Trương Huy Hoàng (TCHC→KTTC), Nguyễn Thị Bích Thuỷ (Nghĩa Đô→QL 02 Đội xe), Nguyễn Anh Dũng (Ngô Quyền→QL 02 Đội xe) — hiện đang ghi từ **T10/2026** (suy từ ngày đổi 30/9, user nói CHƯA đúng). Sửa: xoá mốc T10 + thêm mốc đúng (Nhân viên → Lịch sử công tác, hoặc RPC `employee_transfer`). Nguyễn Việt Cường TCHC→Trạm từ T6/2026 đã đúng.
+2. **Verify tay UI thật** (cần đăng nhập — Claude không đăng nhập được vì đi qua Supabase production): /guard-shift, /guard-roster, điểm danh ngoài + khung duyệt, Lịch sử công tác ở hồ sơ NV, cờ thiết bị trên lưới chấm công, ô IP ở Cài đặt điểm danh, điểm danh GPS điện thoại, /permissions.
+3. **Giả định chưa xác nhận:** chỉ huy duyệt sổ giao ca / lập lịch trực = TP phòng TCHC_BV hoặc TCHC_VP + admin; giờ ca 1/2/3 = 06–14 / 14–22 / 22–06 (HC 08–17). Nếu khác → sửa `is_guard_book_commander` (038) và `SHIFTS`/`ROSTER_CODES`.
+4. Quyết định của user (KHÔNG tự đổi): công tắc "Kiểm soát chặt" điểm danh đang TẮT (bật lại ở Cài đặt → Điểm danh khi muốn dùng quy tắc IP); người duyệt vẫn tự duyệt được đơn nghỉ của chính mình (user chọn "giữ như cũ"); phòng TCHC_VP chưa có tài khoản TP.
+5. Tài liệu Claude Docs "Sổ giao ca bảo vệ" (bản giấy) dừng ở phần Quy định — user chuyển sang làm trang web, chưa yêu cầu viết tiếp.
+6. **Push GitHub** các commit 756e966 → 267ec98 (v0.37.0–0.42.1) cùng v0.36.0 khi user bảo (gộp commit remote trước, không force).
+7. Việc cũ từ Ca 28 chưa rõ kết quả: ticket Nhân Hòa **TIC1084993** (gỡ chặn IP Viettel 171.224.180.131); user đổi mật khẩu cPanel + cập nhật `.env.deploy`; có thể xoá Edge Function `checkin-sync-gsheet`; khoá trang chưa xong ở /permissions trước khi phát link cho NV.
+8. Gợi ý chưa làm (user chưa yêu cầu): thông báo push cho TP khi có điểm danh ngoài chờ duyệt; danh sách tính năng gợi ý theo phòng ban (điều xe, nhật trình, hồ sơ phương tiện, phiếu sửa chữa, tạm ứng…) đã tư vấn trong chat ca 29.
 
 ### 🏠 CHUYỂN WEB SANG NVMe HOSTING NHÂN HÒA (2026-10-21)
 - Gói **NVMe Hosting STARTUP 2** · HOST059058 · máy chủ GiaRe-04 · IP `103.124.95.115` · cPanel user: xem `CLAUDE.md` (cPanel: https://gir04.nhanhoa.com:2083) · hạn 21/01/2027. Tên miền chính của hosting: `v75.gov.vn`.
@@ -304,3 +318,13 @@ CLAUDE.md                     Thông tin nhạy cảm + quy trình (gitignore)
 | **0.30.0** | Verify tay v0.29.5 xác nhận hết lỗi cắt xén, sau đó gộp hoá đơn đính kèm làm phụ lục PDF/In riêng cho bảng kê Xăng dầu (render qua pdfjs-dist, phụ lục text cho file XML không có hình) — đã test tay end-to-end trên trình duyệt | ✓ Live |
 | **0.30.1** | Fix bóc tách XML sai số tiền x100 (dùng nhầm hàm parse của PDF cho số thập phân chuẩn XML) + đổi phụ lục XML từ liệt kê tên file sang bảng dữ liệu đầy đủ (Số hoá đơn/Ngày/Đơn vị bán/MST/Thuế/Tổng cộng) cho cả In và Tải PDF | ✓ Live |
 | **0.31.0** | Fix đơn vị bán PDF đọc sai (dựng lại xuống dòng thật theo toạ độ Y trước khi regex, tránh nuốt nhầm sang dòng khác) + fix XML không ra số lít (ghép SLuong+DVTinh cùng dòng hàng, chỉ nhận đơn vị "lít") + font Times New Roman cỡ 14 cho In/Word + gộp hoá đơn đính kèm vào file Word (giống PDF/In, chỉ Xăng dầu) | ✓ Live |
+| **0.37.0** | Chống điểm danh hộ: IP mạng cơ quan + mã thiết bị + cờ shared_device/new_device; lưới chấm công ngày kẻ đậm (mig 033) | ✓ Live |
+| **0.37.1** | Công tắc "Kiểm soát chặt" điểm danh, mặc định TẮT (mig 034) | ✓ Live |
+| **0.38.0** | Điểm danh ngoài (công tác/đi đoàn/đi họp/cho thuê/khác) chờ TP duyệt (mig 035) | ✓ Live |
+| **0.38.1** | Lưới chấm công ngày: T7 vàng, CN cam, chú thích màu | ✓ Live |
+| **0.39.0** | Lịch sử công tác theo tháng — bảng lương/chấm công tháng cũ giữ NV đã chuyển phòng/đã nghỉ (mig 036–037) | ✓ Live |
+| **0.40.0** | Sổ giao ca bảo vệ /guard-shift: 4 phần, ký 3 bên, xuất TXT/JSON, in A4 (mig 038) | ✓ Live |
+| **0.40.1** | Phòng tài khoản NV tự đổi theo chuyển công tác + cron đồng bộ hằng ngày (mig 039) | ✓ Live |
+| **0.41.0** | Lịch trực bảo vệ /guard-roster: xếp xoay ca, quân số, công bố, in A4 ngang (mig 040) | ✓ Live |
+| **0.42.0** | Lịch trực tự điền P từ đơn nghỉ đã duyệt + chuyển sang chấm công (mig 041) | ✓ Live |
+| **0.42.1** | Fix từ chối đơn nghỉ báo "Không xử lý được đơn" + `errorText()` hiện đúng lỗi Supabase toàn web | ✓ Live |
