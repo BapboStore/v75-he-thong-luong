@@ -12,6 +12,7 @@ import { ROLE_LABEL, STATUS_LABEL, type SalaryRecord } from '@/lib/types'
 import { formatDateTime, fmtVND, fmtVNDShort, errorText } from '@/lib/utils'
 import { Skeleton } from '@/components/ui/skeleton'
 import { CheckinCard } from '@/components/CheckinCard'
+import { TmsAlertsCard } from '@/components/tms/TmsAlertsCard'
 
 const AUTO_REFRESH_MS = 5 * 60 * 1000 // 5 phút
 
@@ -226,6 +227,9 @@ export default function DashboardPage() {
 
       {/* v0.35 — điểm danh GPS ngay trên trang đầu */}
       <CheckinCard />
+
+      {/* v0.44 — cảnh báo vận tải (chỉ cán bộ có vai trò TMS, ẩn khi không có) */}
+      <TmsAlertsCard compact />
 
       {/* KPI Cards — chỉ admin */}
       {isAdmin && (

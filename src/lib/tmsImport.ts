@@ -210,3 +210,66 @@ export function downloadDriverLicenseTemplate(
   XLSX.utils.book_append_sheet(wb, dm, 'DanhMuc')
   download(wb, 'Mau_Cap_Nhat_Bang_Lai.xlsx')
 }
+
+// =============================================================
+// GĐ2A — Giấy tờ xe (chỉ THÊM bản ghi; giấy tờ cũ giữ làm lịch sử)
+// =============================================================
+
+export const VEHICLE_DOC_HEADERS = [
+  'Mã xe hoặc biển số (*)', 'Loại giấy tờ (*)', 'Số giấy tờ', 'Nơi cấp / Công ty BH', 'Ngày cấp',
+  'Hạn (*)', 'Phí (đồng)', 'Ghi chú',
+] as const
+
+export interface DocImportLookups {
+  vehicles: { id: string; code: string; plate_number: string }[]
+  docTypes: Record<string, string>     // mã → nhãn (DOC_TYPE_LABEL)
+  noExpiry: string[]                   // loại không bắt buộc hạn
+}
+
+/** Kiểm tra 1 dòng giấy tờ xe. Loại giấy tờ nhận mã (dang_kiem) hoặc nhãn (Đăng kiểm). */
+export function parseVehicleDocRow(cells: unknown[], rowNumber: number, lk: DocImportLookups): ParsedRow {
+  const errors: string[] = []
+  const key = str(cells[0])
+  const plateKey = key.replace(/[^0-9A-Za-z]/g, '').toUpperCase()
+  const v = lk.vehicles.find(x => x.code.toUpperCase() === key.toUpperCase()
+    || x.plate_number.replace(/[^0-9A-Za-z]/g, '').toUpperCase() === plateKey)
+  if (!key) errors.push('Thiếu mã xe / biển số')
+  else if (!v) errors.push(`Không có xe "${key}"`)
+
+  const typeText = fold(str(cells[1]))
+  const docType = Object.entries(lk.docTypes).find(([code, label]) => code === typeText || fold(label) === typeText)?.[0]
+  if (!docType) errors.push(`Loại giấy tờ "${str(cells[1])}" không có`)
+
+  const issued = date(cells[4], 'Ngày cấp', errors)
+  const expiry = date(cells[5], 'Hạn', errors)
+  if (docType && !expiry && !lk.noExpiry.includes(docType)) errors.push('Thiếu hạn')
+  if (issued && expiry && expiry < issued) errors.push('Hạn phải sau ngày cấp')
+  const amount = num(cells[6], 'Phí', errors)
+
+  return {
+    rowNumber, code: v?.plate_number ?? key, errors,
+    payload: errors.length ? null : {
+      vehicle_id: v!.id, doc_type: docType, doc_no: str(cells[2]) || null, issuer: str(cells[3]) || null,
+      issued_date: issued, valid_from: issued, expiry_date: expiry, amount, note: str(cells[7]) || null,
+    },
+  }
+}
+
+export function downloadVehicleDocTemplate(lk: DocImportLookups) {
+  const wb = XLSX.utils.book_new()
+  const ws = XLSX.utils.aoa_to_sheet([
+    [...VEHICLE_DOC_HEADERS],
+    [lk.vehicles[0]?.plate_number ?? '29A-123.45', 'Đăng kiểm', 'KĐ 2910V-123456', 'TT Đăng kiểm 29-10V', '10/05/2026', '09/11/2026', 340000, ''],
+  ])
+  ws['!cols'] = [{ wch: 18 }, { wch: 26 }, { wch: 18 }, { wch: 24 }, { wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 20 }]
+  XLSX.utils.book_append_sheet(wb, ws, 'GiayTo')
+  const dm = XLSX.utils.aoa_to_sheet([
+    ['LOẠI GIẤY TỜ (ghi tên hoặc mã)'], ['Mã', 'Tên', 'Cần hạn'],
+    ...Object.entries(lk.docTypes).map(([c, l]) => [c, l, lk.noExpiry.includes(c) ? 'không' : 'có']), [],
+    ['XE HIỆN CÓ'], ['Mã xe', 'Biển số'], ...lk.vehicles.map(v => [v.code, v.plate_number]), [],
+    ['NGÀY: dd/mm/yyyy'],
+  ])
+  dm['!cols'] = [{ wch: 16 }, { wch: 30 }, { wch: 10 }]
+  XLSX.utils.book_append_sheet(wb, dm, 'DanhMuc')
+  download(wb, 'Mau_Nhap_Giay_To_Xe.xlsx')
+}

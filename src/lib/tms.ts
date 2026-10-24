@@ -224,7 +224,7 @@ export function tmsErrorText(e: unknown, fallback: string): string {
 
 export type CatalogTable =
   | 'customers' | 'missions' | 'service_contracts' | 'locations' | 'toll_stations'
-  | 'vendors' | 'vehicles' | 'drivers' | 'routes' | 'vehicle_types'
+  | 'vendors' | 'vehicles' | 'drivers' | 'routes' | 'vehicle_types' | 'maintenance_levels'
 
 /** Danh sách chưa xoá mềm. */
 export async function listRows(table: CatalogTable, order = 'code'): Promise<Row[]> {

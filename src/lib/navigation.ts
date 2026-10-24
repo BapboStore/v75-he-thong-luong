@@ -6,7 +6,7 @@
 import {
   BarChart3, Banknote, Briefcase, Building2, CalendarCheck, CalendarClock, CalendarDays, CalendarRange, ClipboardCheck,
   FileInput, FileText, History, Inbox, Layers, LayoutDashboard, LineChart, ListChecks, MapPin, MessagesSquare,
-  Newspaper, Settings, ShieldAlert, ShieldCheck, TrendingUp, Truck, UserCircle2, Users, Wallet,
+  Newspaper, Settings, ShieldAlert, ShieldCheck, TrendingUp, Truck, UserCircle2, Users, Wallet, Wrench,
 } from 'lucide-react'
 import type { UserRole } from '@/lib/types'
 
@@ -93,6 +93,7 @@ export const GROUPS: MenuGroup[] = [
     icon: Truck,
     items: [
       { to: '/tms/catalog', label: 'Danh mục vận tải', icon: Truck, roles: ALL_ROLES, tms: true },
+      { to: '/tms/fleet', label: 'Kỹ thuật xe', icon: Wrench, roles: ALL_ROLES, tms: true },
     ],
   },
   {
