@@ -1,6 +1,6 @@
 # TMS – GĐ1: DANH MỤC NỀN
 
-> Trạng thái: **ĐÃ DUYỆT > Trạng thái: **THIẾT KẾ – chờ duyệt** (2026-10-24) ĐÃ LÀM** — migration 042 + 043 áp 2026-10-24, giao diện /tms/catalog v0.43.0
+> Trạng thái: **ĐÃ DUYỆT và ĐÃ LÀM** — migration 042 + 043 áp 2026-10-24, giao diện /tms/catalog v0.43.0
 > DDL: [`GD1_ddl_042.sql`](GD1_ddl_042.sql) → ca làm chép thành `supabase/migrations/042_tms_master_data.sql`.
 > Đã chạy thử DDL + 29 bước kiểm tra trong `BEGIN … ROLLBACK` trên DB thật: **29/29 đạt**, DB không đổi (xem mục 4.5).
 > Chuẩn chung: [`../TMS_PROMPT.md`](../TMS_PROMPT.md).
