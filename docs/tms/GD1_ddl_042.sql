@@ -1,5 +1,5 @@
 -- =====================================================================
--- 042 — TMS GĐ1: DANH MỤC NỀN (BẢN NHÁP THIẾT KẾ — chưa áp)
+-- 042 — TMS GĐ1: DANH MỤC NỀN (bản thiết kế — ĐÃ ÁP thành supabase/migrations/042_tms_master_data.sql)
 -- =====================================================================
 -- Ca làm sẽ chép file này sang supabase/migrations/042_tms_master_data.sql.
 -- Thiết kế: docs/tms/GD1_danh_muc_nen.md
