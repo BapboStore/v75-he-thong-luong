@@ -8,6 +8,7 @@ import { ORG } from '@/lib/org'
 import { ROLE_LABEL } from '@/lib/types'
 import { GROUPS, TOP_ITEMS, canSeePage } from '@/lib/navigation'
 import { usePageAccess } from '@/contexts/PageAccessContext'
+import { isTmsStaff, useTmsAccess } from '@/lib/tms'
 
 /** Chu kỳ làm mới badge tin nhắn chưa đọc trên menu Trao đổi. */
 const UNREAD_REFRESH_MS = 60_000
@@ -37,13 +38,15 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
   const { access, ready } = usePageAccess()
   const userId = profile?.user.id
   const deptCode = profile?.department?.code ?? null
+  const tmsAccess = useTmsAccess(userId, role === 'admin_he_thong')
+  const tmsStaff = isTmsStaff(tmsAccess)
   const topVisible = TOP_ITEMS.filter(m => canSeePage(m, role, userId, access, deptCode))
   // Chưa tải xong phân quyền trang → chưa hiện nhóm (tránh lộ trang đang khoá)
   const groupsVisible = useMemo(
     () => (ready ? GROUPS : [])
-      .map(g => ({ ...g, items: g.items.filter(i => canSeePage(i, role, userId, access, deptCode)) }))
+      .map(g => ({ ...g, items: g.items.filter(i => (!i.tms || tmsStaff) && canSeePage(i, role, userId, access, deptCode)) }))
       .filter(g => g.items.length > 0),
-    [role, userId, access, ready, deptCode],
+    [role, userId, access, ready, deptCode, tmsStaff],
   )
 
   /** Nhóm chứa route đang mở — luôn được bung để người dùng không "mất" mình. */

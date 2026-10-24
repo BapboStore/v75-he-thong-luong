@@ -6,7 +6,7 @@
 import {
   BarChart3, Banknote, Briefcase, Building2, CalendarCheck, CalendarClock, CalendarDays, CalendarRange, ClipboardCheck,
   FileInput, FileText, History, Inbox, Layers, LayoutDashboard, LineChart, ListChecks, MapPin, MessagesSquare,
-  Newspaper, Settings, ShieldAlert, ShieldCheck, TrendingUp, UserCircle2, Users, Wallet,
+  Newspaper, Settings, ShieldAlert, ShieldCheck, TrendingUp, Truck, UserCircle2, Users, Wallet,
 } from 'lucide-react'
 import type { UserRole } from '@/lib/types'
 
@@ -23,6 +23,8 @@ export interface MenuItem {
    * tài khoản được "mở riêng" ở /permissions cũng thấy.
    */
   deptCodes?: string[]
+  /** Trang Vận tải (TMS): chỉ hiện với tài khoản có vai trò TMS (tms_user_roles) — Sidebar lọc. */
+  tms?: boolean
 }
 
 export interface MenuGroup {
@@ -83,6 +85,14 @@ export const GROUPS: MenuGroup[] = [
         deptCodes: ['TCHC_BV', 'truong_phong@TCHC_VP'] },
       { to: '/guard-roster', label: 'Lịch trực bảo vệ', icon: CalendarClock, roles: ALL_ROLES,
         deptCodes: ['TCHC_BV', 'truong_phong@TCHC_VP'] },
+    ],
+  },
+  {
+    key: 'tms',
+    label: 'Vận tải',
+    icon: Truck,
+    items: [
+      { to: '/tms/catalog', label: 'Danh mục vận tải', icon: Truck, roles: ALL_ROLES, tms: true },
     ],
   },
   {

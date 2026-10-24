@@ -75,7 +75,7 @@ function excelSerialToIso(serial: number): string {
 }
 
 /** Chuỗi/ô Excel → 'yyyy-mm-dd' | null (rỗng) | 'invalid'. */
-function parseDateCell(v: unknown): string | null | 'invalid' {
+export function parseDateCell(v: unknown): string | null | 'invalid' {
   if (v === null || v === undefined || v === '') return null
   if (typeof v === 'number') {
     if (v < 1 || v > 80000) return 'invalid' // ngoài khoảng năm 1900–2119

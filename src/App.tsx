@@ -37,6 +37,7 @@ const PayslipPage        = lazy(() => import('@/pages/PayslipPage'))
 const LogsPage           = lazy(() => import('@/pages/LogsPage'))
 const PromotionsPage     = lazy(() => import('@/pages/PromotionsPage'))
 const ReportsPage        = lazy(() => import('@/pages/ReportsPage'))
+const TmsCatalogPage     = lazy(() => import('@/pages/TmsCatalogPage'))
 
 function PageFallback() {
   return (
@@ -75,6 +76,7 @@ export default function App() {
               <Route path="mia-payment" element={<MiaPaymentPage />} />
               <Route path="office/incoming" element={<OfficeIncomingPage />} />
               <Route path="profile"     element={<ProfilePage />} />
+              <Route path="tms/catalog" element={<TmsCatalogPage />} />
               <Route path="payslip"     element={<PayslipPage />} />
               <Route path="attendance"  element={<ProtectedRoute roles={['truong_phong','admin_luong','admin_he_thong']}><AttendancePage /></ProtectedRoute>} />
               <Route path="attendance/daily" element={<ProtectedRoute roles={['truong_phong','admin_luong','admin_he_thong']}><AttendanceDailyPage /></ProtectedRoute>} />
