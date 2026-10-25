@@ -39,6 +39,8 @@ const PromotionsPage     = lazy(() => import('@/pages/PromotionsPage'))
 const ReportsPage        = lazy(() => import('@/pages/ReportsPage'))
 const TmsCatalogPage     = lazy(() => import('@/pages/TmsCatalogPage'))
 const TmsFleetPage       = lazy(() => import('@/pages/TmsFleetPage'))
+const TmsOrdersPage      = lazy(() => import('@/pages/TmsOrdersPage'))
+const TmsDispatchPage    = lazy(() => import('@/pages/TmsDispatchPage'))
 
 function PageFallback() {
   return (
@@ -79,6 +81,8 @@ export default function App() {
               <Route path="profile"     element={<ProfilePage />} />
               <Route path="tms/catalog" element={<TmsCatalogPage />} />
               <Route path="tms/fleet"   element={<TmsFleetPage />} />
+              <Route path="tms/orders"  element={<TmsOrdersPage />} />
+              <Route path="tms/dispatch" element={<TmsDispatchPage />} />
               <Route path="payslip"     element={<PayslipPage />} />
               <Route path="attendance"  element={<ProtectedRoute roles={['truong_phong','admin_luong','admin_he_thong']}><AttendancePage /></ProtectedRoute>} />
               <Route path="attendance/daily" element={<ProtectedRoute roles={['truong_phong','admin_luong','admin_he_thong']}><AttendanceDailyPage /></ProtectedRoute>} />

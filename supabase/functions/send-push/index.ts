@@ -15,6 +15,9 @@
 //   - news       : bài viết mới → mọi user active (trừ tác giả)
 //   - leave      : đơn nghỉ phép — pending → TP phòng + admin;
 //                  đã quyết → nhân viên gửi đơn
+//   - tms_assignment (v0.45, TMS GĐ3): id = trip_assignments.id — người gán
+//                  (assigned_by) hoặc người đổi/huỷ (ended_by) gọi; gửi lái chính/phụ.
+//                  Không ghi tên đoàn (có thể là đoàn bảo mật).
 //
 // Deploy:  supabase functions deploy send-push --project-ref qvcqkciobetttltlqqjq
 // Secrets: VAPID_PUBLIC_KEY · VAPID_PRIVATE_KEY · VAPID_SUBJECT
@@ -28,7 +31,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4'
 import webpush from 'npm:web-push@3.6.7'
 import { corsHeaders } from '../_shared/cors.ts'
 
-type PushEvent = 'chat_message' | 'pin' | 'news' | 'leave'
+type PushEvent = 'chat_message' | 'pin' | 'news' | 'leave' | 'tms_assignment'
 
 interface RequestBody {
   event: PushEvent
@@ -82,7 +85,7 @@ serve(async (req: Request) => {
     let body: RequestBody
     try { body = await req.json() as RequestBody }
     catch { return json({ ok: false, error: 'Body không hợp lệ.' }, 400) }
-    if (!body?.id || !['chat_message', 'pin', 'news', 'leave'].includes(body?.event)) {
+    if (!body?.id || !['chat_message', 'pin', 'news', 'leave', 'tms_assignment'].includes(body?.event)) {
       return json({ ok: false, error: 'event/id không hợp lệ.' }, 400)
     }
 
@@ -149,6 +152,28 @@ serve(async (req: Request) => {
       if (p.created_by !== callerId) return json({ ok: false, error: 'Không phải bài của bạn.' }, 403)
       recipients = await userIds((q: unknown) => q)
       payload = { title: '📰 Bản tin mới', body: trunc(p.title), url: '/news' }
+    } else if (body.event === 'tms_assignment') {
+      const { data: a } = await admin.from('trip_assignments')
+        .select('status, period, assigned_by, ended_by, vehicles(plate_number), trip_orders(code), trip_crew(driver_id, drivers(employee_id))')
+        .eq('id', body.id).maybeSingle()
+      if (!a) return json({ ok: false, error: 'Lệnh gán không tồn tại.' }, 404)
+      if (a.assigned_by !== callerId && a.ended_by !== callerId) {
+        return json({ ok: false, error: 'Không phải thao tác của bạn.' }, 403)
+      }
+      const empIds = ((a.trip_crew ?? []) as Array<{ drivers: { employee_id: string | null } | null }>)
+        .map(c => c.drivers?.employee_id).filter(Boolean) as string[]
+      recipients = empIds.length ? await userIds((q) => q.in('employee_id', empIds)) : []
+      // period dạng "[2026-10-26 01:00:00+00,2026-10-26 10:00:00+00)"
+      const start = String(a.period ?? '').replace(/^[[(]"?/, '').split(',')[0].replace(/"/g, '')
+        .replace(' ', 'T').replace(/([+-]\d\d)$/, '$1:00')
+      const when = start && !Number.isNaN(Date.parse(start)) ? new Date(start).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' }) : ''
+      // deno-lint-ignore no-explicit-any
+      const code = (a.trip_orders as any)?.code ?? ''
+      // deno-lint-ignore no-explicit-any
+      const plate = (a.vehicles as any)?.plate_number ?? ''
+      payload = a.status === 'active'
+        ? { title: '🚐 Lệnh điều xe mới', body: `${code} · ${when} · xe ${plate}`, url: '/' }
+        : { title: a.status === 'replaced' ? '🔁 Lệnh điều xe đã đổi' : '❌ Lệnh điều xe đã huỷ', body: `${code} · ${when} · xe ${plate}`, url: '/' }
     } else {
       // leave — 2 pha: đơn mới (pending, caller = chủ đơn) hoặc đã quyết (caller = người duyệt)
       const { data: r } = await admin.from('leave_requests')
