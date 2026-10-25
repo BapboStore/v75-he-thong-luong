@@ -1,6 +1,6 @@
 # TMS – GĐ3: TIẾP NHẬN YÊU CẦU & ĐIỀU VẬN (bước 1–3)
 
-> Trạng thái: **THIẾT KẾ – chờ duyệt** (2026-10-25)
+> Trạng thái: **ĐÃ DUYỆT và ĐÃ LÀM** — migration 046 áp 2026-10-25, send-push sự kiện `tms_assignment`, trang /tms/orders + /tms/dispatch v0.45.0
 > DDL: [`GD3_ddl_046.sql`](GD3_ddl_046.sql) → ca làm chép thành `supabase/migrations/046_tms_dispatch.sql`.
 > Đã chạy thử DDL + 39 bước trong `BEGIN … ROLLBACK` trên DB thật: **39/39 đạt**, DB không đổi (mục 4.6).
 > Nền: GĐ1 (042–043), GĐ2A (044–045). Chuẩn chung: [`../TMS_PROMPT.md`](../TMS_PROMPT.md).
