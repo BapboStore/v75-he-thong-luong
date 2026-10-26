@@ -1,6 +1,6 @@
 # TMS – GĐ4: APP LÁI XE & XÁC NHẬN HOÀN THÀNH (bước 4–5)
 
-> Trạng thái: **THIẾT KẾ – chờ duyệt** (2026-10-25)
+> Trạng thái: **ĐÃ DUYỆT và ĐÃ LÀM** — migration 047 + 048 áp 2026-10-26, header camera=(self), send-push 3 sự kiện mới, app /lai-xe + khối theo dõi trên trang Điều xe v0.46.0
 > DDL: [`GD4_ddl_047.sql`](GD4_ddl_047.sql) → ca làm chép thành `supabase/migrations/047_tms_driver_app.sql`.
 > Đã chạy thử DDL + 28 bước trong `BEGIN … ROLLBACK` trên DB thật: **28/28 đạt**, DB không đổi (mục 4.6).
 > Nền: GĐ1–GĐ3 (042–046). Chuẩn chung: [`../TMS_PROMPT.md`](../TMS_PROMPT.md).
