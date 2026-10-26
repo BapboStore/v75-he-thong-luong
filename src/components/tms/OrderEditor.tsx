@@ -15,6 +15,8 @@ import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from '@/components/ui/dialog'
 import { getRouteDetail, tmsErrorText, type FleetTeam, type Row, type VehicleType } from '@/lib/tms'
+import { TripLog } from '@/components/tms/TripMonitor'
+import { CONFIRM_STATUS_LABEL } from '@/lib/tmsTrip'
 import {
   ORDER_STATUS_LABEL, ORDER_STATUS_VARIANT, STOP_TYPE_LABEL, addStop, cancelOrder, deleteStop, fmtDT, fromLocalInput, getOrder,
   linkOrderRequest, listAssignments, listStops, parseRange, saveOrder, sendOrder, setOrderPeriod, toLocalInput,
@@ -283,6 +285,16 @@ export function OrderEditor({ orderId, lk, canKhkd, canDispatch, canCancel, onCh
             )
           })}
         </div>
+      )}
+
+      {/* GĐ4 — nhật ký chuyến của lái xe */}
+      {['da_nhan', 'dang_chay', 'hoan_thanh'].includes(o.status) && (
+        <details className="rounded border p-2" open={o.status !== 'da_nhan'}>
+          <summary className="cursor-pointer font-semibold">
+            Nhật ký chuyến{o.status === 'hoan_thanh' ? ` · ${CONFIRM_STATUS_LABEL[o.confirmation_status ?? 'chua_co']}` : ''}
+          </summary>
+          <div className="mt-2"><TripLog orderId={o.id} nameOf={lk.nameOf} /></div>
+        </details>
       )}
 
       <Dialog open={!!periodForm} onOpenChange={op => { if (!op) setPeriodForm(null) }}>

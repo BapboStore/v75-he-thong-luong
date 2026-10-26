@@ -13,6 +13,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { useAuth } from '@/contexts/AuthContext'
 import { AssignDialog } from '@/components/tms/AssignDialog'
 import { OrderEditor } from '@/components/tms/OrderEditor'
+import { TripMonitor } from '@/components/tms/TripMonitor'
 import { hasTmsRole, isTmsStaff, tmsErrorText, useTmsAccess, type TmsRole } from '@/lib/tms'
 import { fetchFleetStatus, type FleetStatusRow } from '@/lib/tmsFleet'
 import { useTmsLookups } from '@/lib/useTmsLookups'
@@ -166,6 +167,10 @@ export default function TmsDispatchPage() {
       </div>
 
       {(error || lk.error) && <Alert variant="destructive"><AlertDescription>{error ?? lk.error}</AlertDescription></Alert>}
+
+      {/* GĐ4 — sự cố, xác nhận của khách */}
+      <TripMonitor nameOf={lk.nameOf} canReview={has('khkd') || has('bgd')} canWaive={has('bgd')} canAddLate={has('khkd')}
+        onOpenOrder={id => setParam('lenh', id)} />
 
       {/* Chờ gán + chờ duyệt chéo */}
       <div className="grid gap-3 lg:grid-cols-2">

@@ -18,6 +18,9 @@
 //   - tms_assignment (v0.45, TMS GĐ3): id = trip_assignments.id — người gán
 //                  (assigned_by) hoặc người đổi/huỷ (ended_by) gọi; gửi lái chính/phụ.
 //                  Không ghi tên đoàn (có thể là đoàn bảo mật).
+//   - tms_driver_reject / tms_checklist_fail (v0.46, GĐ4): id = trip_events.id —
+//                  lái gửi; nhận: Đội xe của đội thực hiện (+ KHKD nếu thuê ngoài; + BDSC nếu lỗi xe)
+//   - tms_incident (v0.46): id = trip_incidents.id — lái gửi; nhận: Đội xe + BDSC + KHKD
 //
 // Deploy:  supabase functions deploy send-push --project-ref qvcqkciobetttltlqqjq
 // Secrets: VAPID_PUBLIC_KEY · VAPID_PRIVATE_KEY · VAPID_SUBJECT
@@ -31,7 +34,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4'
 import webpush from 'npm:web-push@3.6.7'
 import { corsHeaders } from '../_shared/cors.ts'
 
-type PushEvent = 'chat_message' | 'pin' | 'news' | 'leave' | 'tms_assignment'
+type PushEvent = 'chat_message' | 'pin' | 'news' | 'leave' | 'tms_assignment' | 'tms_driver_reject' | 'tms_checklist_fail' | 'tms_incident'
 
 interface RequestBody {
   event: PushEvent
@@ -85,7 +88,7 @@ serve(async (req: Request) => {
     let body: RequestBody
     try { body = await req.json() as RequestBody }
     catch { return json({ ok: false, error: 'Body không hợp lệ.' }, 400) }
-    if (!body?.id || !['chat_message', 'pin', 'news', 'leave', 'tms_assignment'].includes(body?.event)) {
+    if (!body?.id || !['chat_message', 'pin', 'news', 'leave', 'tms_assignment', 'tms_driver_reject', 'tms_checklist_fail', 'tms_incident'].includes(body?.event)) {
       return json({ ok: false, error: 'event/id không hợp lệ.' }, 400)
     }
 
@@ -172,8 +175,44 @@ serve(async (req: Request) => {
       // deno-lint-ignore no-explicit-any
       const plate = (a.vehicles as any)?.plate_number ?? ''
       payload = a.status === 'active'
-        ? { title: '🚐 Lệnh điều xe mới', body: `${code} · ${when} · xe ${plate}`, url: '/' }
-        : { title: a.status === 'replaced' ? '🔁 Lệnh điều xe đã đổi' : '❌ Lệnh điều xe đã huỷ', body: `${code} · ${when} · xe ${plate}`, url: '/' }
+        ? { title: '🚐 Lệnh điều xe mới', body: `${code} · ${when} · xe ${plate}`, url: '/lai-xe' }
+        : { title: a.status === 'replaced' ? '🔁 Lệnh điều xe đã đổi' : '❌ Lệnh điều xe đã huỷ', body: `${code} · ${when} · xe ${plate}`, url: '/lai-xe' }
+    } else if (body.event === 'tms_driver_reject' || body.event === 'tms_checklist_fail' || body.event === 'tms_incident') {
+      // Người gọi phải chính là lái xe của bản ghi
+      const isIncident = body.event === 'tms_incident'
+      const { data: ev } = await admin.from(isIncident ? 'trip_incidents' : 'trip_events')
+        .select(isIncident ? 'order_id, driver_id, incident_type, description, need_support' : 'order_id, driver_id, event_type, data, flag')
+        .eq('id', body.id).maybeSingle()
+      if (!ev) return json({ ok: false, error: 'Không tìm thấy bản ghi.' }, 404)
+      const { data: drv } = await admin.from('drivers').select('employee_id, full_name').eq('id', ev.driver_id).maybeSingle()
+      const { data: callerRow } = await admin.from('users').select('employee_id').eq('id', callerId).maybeSingle()
+      if (!drv?.employee_id || drv.employee_id !== callerRow?.employee_id) {
+        return json({ ok: false, error: 'Không phải thao tác của bạn.' }, 403)
+      }
+      const { data: ord } = await admin.from('trip_orders').select('code, team_department_id, is_outsourced').eq('id', ev.order_id).maybeSingle()
+      // deno-lint-ignore no-explicit-any
+      const roleUsers = async (roles: string[], dept: string | null): Promise<string[]> => {
+        const { data } = await admin.from('tms_user_roles')
+          .select('user_id, role, department_id, users!tms_user_roles_user_id_fkey!inner(is_active)')
+          .is('deleted_at', null).in('role', roles).eq('users.is_active', true)
+        return ((data ?? []) as Array<{ user_id: string; role: string; department_id: string | null }>)
+          .filter(r => r.role !== 'doi_xe' || !dept || !r.department_id || r.department_id === dept)
+          .map(r => r.user_id)
+      }
+      const roles = ['doi_xe']
+      if (ord?.is_outsourced || isIncident) roles.push('khkd')
+      if (body.event === 'tms_checklist_fail' || (isIncident && ['hong_xe', 'tai_nan', 'va_cham'].includes(String(ev.incident_type)))) roles.push('bdsc')
+      recipients = [...new Set(await roleUsers(roles, ord?.team_department_id ?? null))]
+      const who = drv.full_name ?? 'Lái xe'
+      const code = ord?.code ?? ''
+      if (body.event === 'tms_driver_reject') {
+        // deno-lint-ignore no-explicit-any
+        payload = { title: '⛔ Lái xe từ chối lệnh', body: `${code} · ${who}: ${trunc(String((ev.data as any)?.reason ?? ''))}`, url: '/tms/dispatch' }
+      } else if (body.event === 'tms_checklist_fail') {
+        payload = { title: '🔧 Kiểm tra xe không đạt', body: `${code} · ${who}: ${trunc(String(ev.flag ?? ''))}`, url: '/tms/dispatch' }
+      } else {
+        payload = { title: ev.need_support ? '🚨 Sự cố — cần hỗ trợ' : '⚠ Báo sự cố', body: `${code} · ${who}: ${trunc(String(ev.description ?? ''))}`, url: '/tms/dispatch' }
+      }
     } else {
       // leave — 2 pha: đơn mới (pending, caller = chủ đơn) hoặc đã quyết (caller = người duyệt)
       const { data: r } = await admin.from('leave_requests')

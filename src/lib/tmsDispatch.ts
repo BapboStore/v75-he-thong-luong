@@ -42,6 +42,8 @@ export interface TripOrder {
   id: string; code: string; vehicle_type_id: string; team_department_id: string | null; is_outsourced: boolean
   pax_count: number; planned_start: string; planned_end: string; est_driving_minutes: number | null
   max_leg_minutes: number | null; status: OrderStatus; note: string | null; cancel_reason: string | null
+  /** GĐ4 (mig 047) */
+  actual_start_at?: string | null; actual_end_at?: string | null; confirmation_status?: string; payment_locked?: boolean
   trip_order_requests?: { request_id: string; pax_count: number }[]
 }
 export interface TripStop {

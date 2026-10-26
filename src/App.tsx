@@ -41,6 +41,7 @@ const TmsCatalogPage     = lazy(() => import('@/pages/TmsCatalogPage'))
 const TmsFleetPage       = lazy(() => import('@/pages/TmsFleetPage'))
 const TmsOrdersPage      = lazy(() => import('@/pages/TmsOrdersPage'))
 const TmsDispatchPage    = lazy(() => import('@/pages/TmsDispatchPage'))
+const DriverAppPage      = lazy(() => import('@/pages/DriverAppPage'))
 
 function PageFallback() {
   return (
@@ -66,6 +67,9 @@ export default function App() {
                 </ProtectedRoute>
               }
             />
+
+            {/* v0.46 — app lái xe: giao diện riêng, không sidebar */}
+            <Route path="/lai-xe" element={<ProtectedRoute><DriverAppPage /></ProtectedRoute>} />
 
             <Route element={<ProtectedRoute><Layout /></ProtectedRoute>}>
               <Route index element={<DashboardPage />} />
