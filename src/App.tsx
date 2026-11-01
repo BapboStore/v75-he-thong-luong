@@ -36,6 +36,7 @@ const SalaryPage         = lazy(() => import('@/pages/SalaryPage'))
 const PayslipPage        = lazy(() => import('@/pages/PayslipPage'))
 const LogsPage           = lazy(() => import('@/pages/LogsPage'))
 const PromotionsPage     = lazy(() => import('@/pages/PromotionsPage'))
+const BonusPage          = lazy(() => import('@/pages/BonusPage'))
 const ReportsPage        = lazy(() => import('@/pages/ReportsPage'))
 const TmsCatalogPage     = lazy(() => import('@/pages/TmsCatalogPage'))
 const TmsFleetPage       = lazy(() => import('@/pages/TmsFleetPage'))
@@ -96,6 +97,7 @@ export default function App() {
               <Route path="security"    element={<ProtectedRoute roles={['admin_he_thong']}><SecurityPage /></ProtectedRoute>} />
               <Route path="employees"   element={<ProtectedRoute roles={['admin_luong','admin_he_thong']}><EmployeesPage /></ProtectedRoute>} />
               <Route path="promotions"  element={<ProtectedRoute roles={['admin_luong','admin_he_thong']}><PromotionsPage /></ProtectedRoute>} />
+              <Route path="bonus"       element={<ProtectedRoute roles={['admin_luong','admin_he_thong']}><BonusPage /></ProtectedRoute>} />
               <Route path="departments" element={<ProtectedRoute roles={['admin_luong','admin_he_thong']}><DepartmentsPage /></ProtectedRoute>} />
               <Route path="reports"     element={<ProtectedRoute roles={['admin_luong','admin_he_thong']}><ReportsPage /></ProtectedRoute>} />
               <Route path="users"       element={<ProtectedRoute roles={['admin_he_thong']}><UsersPage /></ProtectedRoute>} />

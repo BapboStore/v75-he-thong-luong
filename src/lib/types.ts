@@ -121,6 +121,48 @@ export interface EmployeeDeptHistory {
   created_at: string
 }
 
+/** Diễn biến lương (v0.47, migration 049) — mốc mới nhất có ngày hưởng ≤ hôm nay = lương hiện tại. */
+export type SalaryHistoryLoai = 'khoi_tao' | 'nang_bac' | 'nang_truoc_han' | 'chuyen_ngach' | 'tnvk' | 'dieu_chinh' | 'cap_nhat'
+
+export interface EmployeeSalaryHistory {
+  id: string
+  employee_id: string
+  /** null = chưa rõ ngày (mốc Khởi tạo của hồ sơ chưa có ngày hưởng bậc) */
+  ngay_huong: string | null
+  loai: SalaryHistoryLoai
+  ngach_code: string | null
+  bac: number | null
+  he_so: number | null
+  tnvk_percent: number
+  he_so_pccv: number
+  so_qd: string | null
+  ngay_qd: string | null
+  ghi_chu: string | null
+  created_at: string
+}
+
+/** Danh sách chi thưởng lễ, Tết (v0.47, migration 050). */
+export interface BonusBatch {
+  id: string
+  ten_dot: string
+  dip: string
+  ngay_chi: string | null
+  muc_mac_dinh: number
+  status: 'draft' | 'approved'
+  ghi_chu: string | null
+  created_at: string
+  approved_at: string | null
+}
+
+export interface BonusItem {
+  id: string
+  batch_id: string
+  employee_id: string
+  department_id: string | null
+  muc_chi: number
+  ghi_chu: string | null
+}
+
 export interface EmployeeFull extends Employee {
   ngay_sinh: string | null
   gioi_tinh: string | null

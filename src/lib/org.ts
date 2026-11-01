@@ -23,6 +23,18 @@ export const ORG = {
 } as const
 
 /**
+ * Đầu trang + người ký cho văn bản in (v0.47) — lấy theo mẫu bảng chấm công
+ * C01a của đơn vị (Lương2026). Chưa gộp vào ORG.parentName để không đổi
+ * letterhead phiếu lương khi user chưa xác nhận.
+ */
+export const PRINT_HEADER = {
+  parentName: 'Bộ Ngoại giao',
+  /** Giám đốc ký bảng chấm công / quyết định */
+  directorName: 'Hoàng Dũng',
+  place: 'Hà Nội',
+} as const
+
+/**
  * Thông tin tác giả phần mềm — quyền nhân thân theo Luật Sở hữu trí tuệ,
  * KHÔNG được gỡ bỏ khỏi sản phẩm dưới mọi hình thức.
  */

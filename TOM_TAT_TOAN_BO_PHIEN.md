@@ -1,6 +1,6 @@
 # V75 Hệ thống lương — Tóm tắt toàn bộ phiên làm việc
 
-> **Cập nhật lần cuối: Ca 29 — 2026-10-24** (bàn giao sang Ca 30)
+> **Cập nhật lần cuối: Ca 31 — 2026-11-01** (v0.47.0 LIVE tại https://v75.io.vn)
 > Đọc TOÀN BỘ mục I + II trước khi bắt đầu ca mới. Không cần đọc phần lịch sử phiên cũ.
 
 ---
@@ -95,6 +95,8 @@ Supabase CLI phải dùng **Personal Access Token** (không dùng browser vì Ed
 | 046 tms_dispatch | ✓ Applied 2026-10-25 — TMS GĐ3 yêu cầu/lệnh/gán xe-lái/đoàn khách/timeline (rollback 39/39) |
 | 047 tms_driver_app | ✓ Applied 2026-10-26 — TMS GĐ4 nhật ký chuyến/ảnh/chi phí/sự cố/xác nhận + payment_locked (rollback 28/28) |
 | 048 tms_driver_helpers | ✓ Applied 2026-10-26 — RPC danh mục kiểm tra xe + id sự kiện cho lái |
+| 049 salary_history | ✓ Applied 2026-11-01 — thêm phòng LUAN_CHUYEN "Phòng Luân chuyển" + NGHI_CHO_VIEC "Nghỉ chờ việc"; bảng `employee_salary_history` (diễn biến lương) + trigger 2 chiều với employees (mốc ≤ hôm nay = lương hiện tại; sửa trực tiếp hồ sơ ⇒ mốc "Cập nhật") + cron `v75_sync_salary_history` 00:15 VN áp mốc hẹn ngày; backfill 83 mốc Khởi tạo không đổi dữ liệu NV (rollback 14/14, anon bị chặn) |
+| 050 bonus_lists | ✓ Applied 2026-11-01 — `bonus_batches` + `bonus_items` (danh sách chi thưởng lễ Tết, chốt ⇒ khoá sửa, NV xem khoản của mình khi đã chốt) (rollback 9/9, anon bị chặn) |
 
 > **Cách áp migration ca 29:** `supabase db query --linked -f <file>` rồi `supabase migration repair <số> --status applied --linked`. Trước khi áp: chạy thử cả file trong `begin; … rollback;` có giả lập vai trò bằng `set_config('request.jwt.claims', …)` + `set_config('role','authenticated', true)`. `supabase db query` chỉ trả kết quả câu lệnh CUỐI — gom kết quả kiểm tra vào bảng tạm rồi select ở cuối.
 
@@ -256,7 +258,13 @@ CLAUDE.md                     Thông tin nhạy cảm + quy trình (gitignore)
 - v0.36.0 gồm: điểm danh theo tài khoản → tự X công ngày (mig 031), bỏ Google Sheet/Excel, trang /permissions phân quyền trang (mig 032), nút tạo TK hàng loạt. Đã áp 031+032. Đã tạo 77 TK NV (CCCD / 8888V75, buộc đổi MK) bằng `supabase/scripts/create-employee-accounts.mjs` → 81/81 NV đang làm việc có TK.
 - Edge Function `checkin-sync-gsheet` vẫn ACTIVE (cron đã gỡ) — có thể `supabase functions delete checkin-sync-gsheet`.
 
-### ▶ VIỆC CÒN MỞ (Ca 31 làm tiếp)
+### ▶ VIỆC CÒN MỞ (Ca 32 làm tiếp)
+**Ca 31 (2026-11-01) — v0.47.0** (mig 049–050 đã áp; LIVE 2026-11-01):
+- ⏳ **NỢ: user sẽ gửi MẪU QUYẾT ĐỊNH NÂNG LƯƠNG** chính thức → thay `buildSalaryDecisionHtml` trong `src/lib/salaryDecision.ts` (hiện là mẫu tạm, có dòng chú thích "Mẫu tạm" ở cuối bản in; dữ liệu QĐ đã đủ: số/ngày QĐ, bậc/hệ số cũ → mới, ngày hưởng).
+- ⏳ **Mức chi thưởng lễ Tết chưa thống nhất** — trang /bonus đang dùng "mức mặc định" nhập tay mỗi đợt. Khi user chốt mức (theo phòng/chức vụ/thâm niên…) thì thêm quy tắc tính tự động.
+- Giả định cần user xác nhận: (1) bản in chấm công C01a cột "Số công hưởng lương thời gian" = ngày đi làm (trừ Đ) + nghỉ hưởng lương P/L/H/R; "Ca đêm" = Đ; "BHXH" = Ô + TS; in ký hiệu của app (X…) chứ không đổi sang "+" như mẫu giấy. (2) Đầu trang in dùng "Bộ Ngoại giao" + GĐ "Hoàng Dũng" lấy từ mẫu (`PRINT_HEADER` trong `src/lib/org.ts`, CHƯA đổi `ORG.parentName` của phiếu lương). (3) "Lấy DS NV" ở /bonus bỏ qua phòng Luân chuyển / Nghỉ chờ việc. (4) 6 NV trạng thái `luan_chuyen` CHƯA chuyển sang phòng Luân chuyển (user tự chuyển ở Lịch sử công tác nếu muốn).
+- Chưa verify UI bằng đăng nhập (chỉ verify DB rollback + render bản in chấm công/QĐ trên localhost).
+
 0. **TMS (Module 8)** — chuẩn: `docs/TMS_PROMPT.md`; GĐ1 xong (v0.43.0). Việc tiếp:
    - Admin vào Vận tải › Danh mục › Phân quyền TMS **cấp vai trò** (KHKD, Đội xe theo đội, BDSC, KTTC, TCHC, BGĐ) — hiện chưa ai ngoài admin_he_thong thấy menu.
    - TCHC bấm "Tạo từ NV đội xe" (tạo 53 hồ sơ LX-001…), rồi "Nhập bằng lái Excel"; BDSC "Nhập Excel" 100 xe.
@@ -352,3 +360,4 @@ CLAUDE.md                     Thông tin nhạy cảm + quy trình (gitignore)
 | **0.44.0** | TMS GĐ2A — Kỹ thuật xe /tms/fleet + cảnh báo + tms-notify (mig 044–045) | ✓ Live |
 | **0.45.0** | TMS GĐ3 — Yêu cầu & lệnh /tms/orders, Điều xe /tms/dispatch, push báo lệnh (mig 046) | ✓ Live |
 | **0.46.0** | TMS GĐ4 — App lái xe /lai-xe (offline, camera trong app, ký xác nhận) + theo dõi sự cố/xác nhận (mig 047–048) | ✓ Live |
+| **0.47.0** | Phòng Luân chuyển + Nghỉ chờ việc · Diễn biến lương trong hồ sơ NV (lương hiện tại tự cập nhật, hạn nâng lương kế tiếp nối cảnh báo cũ, in QĐ nâng lương mẫu tạm) · In/tải Excel bảng chấm công theo mẫu C01a · Danh sách chi thưởng /bonus (mig 049–050) | ✓ Live |

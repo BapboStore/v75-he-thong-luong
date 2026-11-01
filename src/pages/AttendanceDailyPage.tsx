@@ -13,7 +13,7 @@
  *   công tháng đã nộp/chốt.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { CalendarRange, Eraser, Loader2, RotateCw, Save, Sigma, Wand2 } from 'lucide-react'
+import { CalendarRange, Eraser, FileSpreadsheet, Loader2, Printer, RotateCw, Save, Sigma, Wand2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -31,6 +31,7 @@ import {
   MONTHLY_FIELDS, autofillSuggestions, codesForKhoi, dayCode, groupCheckins, monthDays,
   summarizeDaily, weekdayLabel, type DayPresence,
 } from '@/lib/dailyAttendance'
+import { exportTimesheetExcel, printTimesheet, type TimesheetData } from '@/lib/attendancePrint'
 import type { Khoi } from '@/lib/payroll'
 import type { AttendanceDailyRow, Department, EmployeeFull } from '@/lib/types'
 import { cn } from '@/lib/utils'
@@ -244,6 +245,24 @@ export default function AttendanceDailyPage() {
     }
   }
 
+  /** Dữ liệu in theo mẫu C01a — lấy đúng lưới đang hiện (kể cả ô chưa lưu). */
+  const timesheet = (): TimesheetData => ({
+    deptName: dept?.name ?? '',
+    monthYear,
+    days,
+    rows: emps.map(e => ({
+      hoTen: e.ho_ten,
+      ngachBac: e.ngach_code ? `${e.ngach_code}${e.bac ? ` - B${e.bac}` : ''}` : e.chuc_vu ?? '',
+      codes: days.map(d => cells.get(`${e.id}|${d.iso}`)?.ky_hieu ?? null),
+    })),
+  })
+  const downloadExcel = async () => {
+    setBusy('xlsx'); setError(null)
+    try { await exportTimesheetExcel(timesheet()) }
+    catch (e) { setError(errMsg(e, 'Không tạo được file Excel.')) }
+    finally { setBusy(null) }
+  }
+
   const codes = codesForKhoi(khoi)
   const sumFields = MONTHLY_FIELDS[khoi]
 
@@ -268,6 +287,14 @@ export default function AttendanceDailyPage() {
           <Button variant="outline" size="sm" onClick={save} disabled={!!busy || dirty.size === 0}>
             {busy === 'save' ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Save className="mr-1.5 h-4 w-4" />}
             Lưu{dirty.size ? ` (${dirty.size})` : ''}
+          </Button>
+          <Button variant="outline" size="sm" onClick={() => printTimesheet(timesheet())} disabled={loading || emps.length === 0}
+            title="In bảng chấm công theo mẫu C01a-HD (A4 ngang)">
+            <Printer className="mr-1.5 h-4 w-4" /> In bảng chấm công
+          </Button>
+          <Button variant="outline" size="sm" onClick={downloadExcel} disabled={loading || !!busy || emps.length === 0}
+            title="Tải file Excel theo mẫu C01a-HD để sửa tay rồi in">
+            {busy === 'xlsx' ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <FileSpreadsheet className="mr-1.5 h-4 w-4" />} Tải Excel
           </Button>
           <Button size="sm" onClick={pushMonthly} disabled={!!busy || emps.length === 0}>
             {busy === 'push' ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Sigma className="mr-1.5 h-4 w-4" />}

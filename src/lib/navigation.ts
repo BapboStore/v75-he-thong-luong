@@ -4,7 +4,7 @@
  * `roles` = vai trò GỐC của trang (giới hạn trên); bảng page_access chỉ thu hẹp.
  */
 import {
-  BarChart3, Banknote, Briefcase, Building2, CalendarCheck, CalendarClock, CalendarDays, CalendarRange, ClipboardCheck,
+  BarChart3, Banknote, Gift, Briefcase, Building2, CalendarCheck, CalendarClock, CalendarDays, CalendarRange, ClipboardCheck,
   ClipboardList, FileInput, FileText, History, Inbox, Layers, LayoutDashboard, LineChart, ListChecks, MapPin, MessagesSquare,
   Newspaper, Settings, ShieldAlert, ShieldCheck, TrendingUp, Truck, UserCircle2, Users, Wallet, Wrench,
 } from 'lucide-react'
@@ -73,6 +73,7 @@ export const GROUPS: MenuGroup[] = [
       { to: '/salary',     label: 'Bảng lương',          icon: BarChart3,      roles: ['truong_phong','admin_luong','admin_he_thong'] },
       { to: '/approvals',  label: 'Chờ duyệt',           icon: Inbox,          roles: ['admin_luong','admin_he_thong'] },
       { to: '/promotions', label: 'Nâng bậc TNVK',       icon: TrendingUp,     roles: ['admin_luong','admin_he_thong'] },
+      { to: '/bonus',      label: 'Danh sách chi thưởng', icon: Gift,          roles: ['admin_luong','admin_he_thong'] },
       { to: '/reports',    label: 'Báo cáo / Xuất file', icon: FileText,       roles: ['admin_luong','admin_he_thong'] },
     ],
   },

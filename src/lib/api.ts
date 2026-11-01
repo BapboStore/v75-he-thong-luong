@@ -21,6 +21,9 @@ import type {
   AttendanceSite,
   AttendanceSyncConfig,
   EmployeeDeptHistory,
+  EmployeeSalaryHistory,
+  BonusBatch,
+  BonusItem,
   GuardMember,
   GuardRoster,
   GuardShiftLog,
@@ -208,6 +211,78 @@ export async function transferEmployee(employeeId: string, departmentId: string,
 
 export async function deleteDeptHistory(id: string): Promise<void> {
   const { error } = await supabase.rpc('employee_transfer_delete', { p_id: id })
+  if (error) throw error
+}
+
+// ─── Diễn biến lương (v0.47, migration 049) ──────────────────────────────────
+// Thêm/sửa/xoá mốc ⇒ trigger DB tự cập nhật lương hiện tại của NV (ngạch, bậc,
+// ngày hưởng bậc, TNVK, PCCV) ⇒ hạn nâng lương + cảnh báo tính theo đó.
+
+export async function listSalaryHistory(employeeId: string): Promise<EmployeeSalaryHistory[]> {
+  const { data, error } = await supabase.from('employee_salary_history').select('*')
+    .eq('employee_id', employeeId)
+    .order('ngay_huong', { ascending: true, nullsFirst: true })
+    .order('created_at')
+  if (error) throw error
+  return (data ?? []) as EmployeeSalaryHistory[]
+}
+
+export type SalaryHistoryInput = Omit<EmployeeSalaryHistory, 'id' | 'created_at' | 'he_so'> & { he_so?: number | null }
+
+export async function saveSalaryHistory(row: SalaryHistoryInput & { id?: string }): Promise<void> {
+  const { id, ...rest } = row
+  const payload = { ...rest, he_so: rest.he_so ?? null }
+  const { error } = id
+    ? await supabase.from('employee_salary_history').update(payload).eq('id', id)
+    : await supabase.from('employee_salary_history').insert(payload)
+  if (error) throw error
+}
+
+export async function deleteSalaryHistory(id: string): Promise<void> {
+  const { error } = await supabase.from('employee_salary_history').delete().eq('id', id)
+  if (error) throw error
+}
+
+// ─── Danh sách chi thưởng (v0.47, migration 050) ─────────────────────────────
+
+export async function listBonusBatches(): Promise<BonusBatch[]> {
+  const { data, error } = await supabase.from('bonus_batches').select('*').order('created_at', { ascending: false })
+  if (error) throw error
+  return (data ?? []) as BonusBatch[]
+}
+
+export async function saveBonusBatch(b: Partial<BonusBatch> & { ten_dot: string }): Promise<BonusBatch> {
+  const { id, ...all } = b
+  const rest = Object.fromEntries(Object.entries(all).filter(([k]) => k !== 'created_at' && k !== 'approved_at'))
+  const q = id
+    ? supabase.from('bonus_batches').update(rest).eq('id', id)
+    : supabase.from('bonus_batches').insert(rest)
+  const { data, error } = await q.select().single()
+  if (error) throw error
+  return data as BonusBatch
+}
+
+export async function deleteBonusBatch(id: string): Promise<void> {
+  const { error } = await supabase.from('bonus_batches').delete().eq('id', id)
+  if (error) throw error
+}
+
+export async function listBonusItems(batchId: string): Promise<BonusItem[]> {
+  const { data, error } = await supabase.from('bonus_items').select('*').eq('batch_id', batchId)
+  if (error) throw error
+  return (data ?? []) as BonusItem[]
+}
+
+/** Ghi danh sách (thêm mới/sửa theo NV) — đợt phải đang soạn. */
+export async function upsertBonusItems(rows: Omit<BonusItem, 'id'>[]): Promise<void> {
+  if (rows.length === 0) return
+  const { error } = await supabase.from('bonus_items').upsert(rows, { onConflict: 'batch_id,employee_id' })
+  if (error) throw error
+}
+
+export async function deleteBonusItems(ids: string[]): Promise<void> {
+  if (ids.length === 0) return
+  const { error } = await supabase.from('bonus_items').delete().in('id', ids)
   if (error) throw error
 }
 
@@ -1234,7 +1309,7 @@ export async function listUpcomingPromotions(daysAhead: number = 30): Promise<Up
 export async function promoteEmployee(employeeId: string): Promise<EmployeeFull> {
   // 1. Lấy NV + grades song song (grades thường đã cache từ lần đầu listSalaryGrades)
   const [{ data: emp, error: empErr }, grades] = await Promise.all([
-    supabase.from('employees').select('id, ngach_code, bac, ho_ten').eq('id', employeeId).maybeSingle(),
+    supabase.from('employees').select('id, ngach_code, bac, ho_ten, tnvk_percent, he_so_pccv').eq('id', employeeId).maybeSingle(),
     listSalaryGrades(),
   ])
   if (empErr) throw empErr
@@ -1251,14 +1326,14 @@ export async function promoteEmployee(employeeId: string): Promise<EmployeeFull>
     )
   }
 
-  // 3. Update employees
-  const today = new Date().toISOString().slice(0, 10)
-  const { data, error } = await supabase
-    .from('employees')
-    .update({ bac: newBac, ngay_huong_bac: today })
-    .eq('id', employeeId)
-    .select()
-    .single()
+  // 3. Ghi mốc diễn biến lương (v0.47) — trigger DB tự cập nhật bậc + ngày hưởng bậc của NV
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date())
+  const { error: hErr } = await supabase.from('employee_salary_history').insert({
+    employee_id: employeeId, ngay_huong: today, loai: 'nang_bac', ngach_code: emp.ngach_code, bac: newBac,
+    tnvk_percent: Number(emp.tnvk_percent ?? 0), he_so_pccv: Number(emp.he_so_pccv ?? 0),
+  })
+  if (hErr) throw hErr
+  const { data, error } = await supabase.from('employees').select().eq('id', employeeId).single()
   if (error) throw error
   return data as EmployeeFull
 }

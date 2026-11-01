@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { FileSpreadsheet, Pencil, Plus, Search, Trash2, Users } from 'lucide-react'
 import { ImportEmployeesDialog } from '@/components/ImportEmployeesDialog'
 import { DeptHistoryPanel } from '@/components/DeptHistoryPanel'
+import { SalaryHistoryPanel } from '@/components/SalaryHistoryPanel'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -549,6 +550,31 @@ export default function EmployeesPage() {
                 }}
               />
             )}
+
+            {form.id && (() => {
+              const emp = items.find(x => x.id === form.id)
+              return emp && (
+                <SalaryHistoryPanel
+                  employee={emp}
+                  deptName={deptMap.get(emp.department_id ?? '')?.name ?? ''}
+                  grades={grades}
+                  canEdit={canEdit}
+                  onChanged={async () => {
+                    // Lương hiện tại trên hồ sơ do DB tính lại theo diễn biến — nạp lại để nút Cập nhật không ghi đè
+                    const data = await reload()
+                    const cur = data?.find(x => x.id === form.id)
+                    if (cur) setForm(f => ({
+                      ...f,
+                      ngach_code: cur.ngach_code ?? '',
+                      bac: cur.bac ?? '',
+                      ngay_huong_bac: cur.ngay_huong_bac ?? '',
+                      tnvk_percent: cur.tnvk_percent ?? '',
+                      he_so_pccv: cur.he_so_pccv ?? '',
+                    }))
+                  }}
+                />
+              )
+            })()}
 
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setOpenForm(false)}>Huỷ</Button>
