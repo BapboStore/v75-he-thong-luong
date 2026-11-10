@@ -275,7 +275,7 @@ export default function TmsCatalogPage() {
       options: teams.map(t => ({ value: t.id, label: t.name })), readOnly: (_f, edit) => edit,
       hint: 'Đổi đội xe đã có: dùng nút "Đổi đội" (BGĐ/TCHC).' },
     { key: 'vendor_id', label: 'Nhà xe', type: 'select', show: f => f.ownership === 'thue_ngoai',
-      required: f => f.ownership === 'thue_ngoai', options: rowOptions(vendors) },
+      required: f => f.ownership === 'thue_ngoai', options: rowOptions(vendors.filter(v => !Array.isArray(v.kinds) || (v.kinds as string[]).includes('cho_thue_xe'))) },
     { key: 'vehicle_type_id', label: 'Loại xe', type: 'select', required: true,
       options: vehicleTypes.map(t => ({ value: t.id, label: t.name })) },
     { key: 'seat_count', label: 'Số chỗ thực tế', type: 'number', hint: 'Để trống = theo loại xe' },
@@ -306,7 +306,7 @@ export default function TmsCatalogPage() {
       options: f => fleetEmployees.filter(e => !e.has_driver || e.employee_id === f.employee_id)
         .map(e => ({ value: e.employee_id, label: `${e.ho_ten} — ${e.dept_name}` })),
       hint: 'Họ tên, SĐT, đội lấy tự động từ hồ sơ nhân viên.' },
-    { key: 'vendor_id', label: 'Nhà xe', type: 'select', show: isNhaXe, required: isNhaXe, options: rowOptions(vendors) },
+    { key: 'vendor_id', label: 'Nhà xe', type: 'select', show: isNhaXe, required: isNhaXe, options: rowOptions(vendors.filter(v => !Array.isArray(v.kinds) || (v.kinds as string[]).includes('cho_thue_xe'))) },
     { key: 'full_name', label: 'Họ tên', show: isNhaXe, required: isNhaXe },
     { key: 'phone', label: 'Điện thoại', show: isNhaXe },
     { key: 'id_number', label: 'CCCD', show: isNhaXe },

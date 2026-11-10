@@ -5,8 +5,8 @@
  */
 import {
   BarChart3, Banknote, Gift, Briefcase, Building2, CalendarCheck, CalendarClock, CalendarDays, CalendarRange, ClipboardCheck,
-  ClipboardList, FileInput, FileText, History, Inbox, Layers, LayoutDashboard, LineChart, ListChecks, MapPin, MessagesSquare,
-  Newspaper, Settings, ShieldAlert, ShieldCheck, TrendingUp, Truck, UserCircle2, Users, Wallet, Wrench,
+  ClipboardList, FileInput, FileText, Hammer, History, Inbox, Layers, LayoutDashboard, LineChart, ListChecks, MapPin, MessagesSquare,
+  Newspaper, Package, Settings, ShieldAlert, ShieldCheck, TrendingUp, Truck, UserCircle2, Users, Wallet, Wrench,
 } from 'lucide-react'
 import type { UserRole } from '@/lib/types'
 
@@ -97,6 +97,8 @@ export const GROUPS: MenuGroup[] = [
       { to: '/tms/dispatch', label: 'Điều xe', icon: CalendarRange, roles: ALL_ROLES, tms: true },
       { to: '/tms/catalog', label: 'Danh mục vận tải', icon: Truck, roles: ALL_ROLES, tms: true },
       { to: '/tms/fleet', label: 'Kỹ thuật xe', icon: Wrench, roles: ALL_ROLES, tms: true },
+      { to: '/tms/repairs', label: 'Sửa chữa', icon: Hammer, roles: ALL_ROLES, tms: true },
+      { to: '/tms/parts', label: 'Phụ tùng & kho', icon: Package, roles: ALL_ROLES, tms: true },
     ],
   },
   {

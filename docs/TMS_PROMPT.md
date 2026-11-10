@@ -116,7 +116,7 @@ Vai trò TMS = **vai trò hệ thống hiện có** (`user_role`: `user`, `truon
   vị; dữ liệu kế toán theo mẫu import MISA). Tích hợp API: giai đoạn sau, cần xác minh.
 
 ### Migration và bảo mật
-- File migration đặt ở `supabase/migrations/`, **đánh số tiếp từ `051_<ten>.sql`** (049–050 = diễn biến lương + chi thưởng, v0.47) (042–043 = GĐ1, 044–045 = GĐ2A, 046 = GĐ3, 047–048 = GĐ4),
+- File migration đặt ở `supabase/migrations/`, **đánh số tiếp từ `053_<ten>.sql`** (049–050 = diễn biến lương + chi thưởng, v0.47) (042–043 = GĐ1, 044–045 = GĐ2A, 046 = GĐ3, 047–048 = GĐ4, 051–052 = GĐ2B),
   không phá vỡ bảng đã có.
 - Mỗi bảng mới: bật RLS, **REVOKE quyền `anon`**, chỉ GRANT cho `authenticated` đúng
   mức cần. RPC không grant `anon`.

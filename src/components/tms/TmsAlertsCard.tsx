@@ -73,7 +73,7 @@ export function TmsAlertsCard({ compact, onOpenVehicle }: Props) {
         <div className="py-4 text-center text-sm text-muted-foreground">Không có cảnh báo.</div>
       ) : rows.map(a => (
         <div key={a.id} className={cn('flex items-start gap-2 py-2', a.acknowledged_at && 'opacity-60')}>
-          <Badge variant={LEVEL_VARIANT[a.level]} className="mt-0.5 shrink-0">{ALERT_LEVEL_LABEL[a.level]}</Badge>
+          <Badge variant={LEVEL_VARIANT[a.level]} className="mt-0.5 shrink-0">{a.alert_type === 'repair' ? 'Sửa chữa' : ALERT_LEVEL_LABEL[a.level]}</Badge>
           <div className="min-w-0 flex-1 text-sm">
             {a.vehicle_id && onOpenVehicle ? (
               <button type="button" className="text-left hover:underline" onClick={() => onOpenVehicle(a.vehicle_id!)}>{a.message}</button>

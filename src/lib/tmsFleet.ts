@@ -39,7 +39,7 @@ export const ODO_SOURCE_LABEL = {
 
 export const ALERT_TYPE_LABEL = {
   vehicle_doc: 'Giấy tờ xe', maintenance: 'Bảo dưỡng', driver_license: 'Bằng lái',
-  driver_health: 'Khám sức khoẻ', contract: 'Hợp đồng', vendor_contract: 'HĐ nhà xe',
+  driver_health: 'Khám sức khoẻ', contract: 'Hợp đồng', vendor_contract: 'HĐ nhà xe', repair: 'Sửa chữa',
 } as const
 export const ALERT_LEVEL_LABEL = {
   expired: 'Quá hạn', missing: 'Chưa có', urgent: '≤ 7 ngày', soon: '≤ 15 ngày', warn: '≤ 30 ngày',

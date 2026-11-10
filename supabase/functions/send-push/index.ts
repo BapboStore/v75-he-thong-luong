@@ -21,6 +21,10 @@
 //   - tms_driver_reject / tms_checklist_fail (v0.46, GĐ4): id = trip_events.id —
 //                  lái gửi; nhận: Đội xe của đội thực hiện (+ KHKD nếu thuê ngoài; + BDSC nếu lỗi xe)
 //   - tms_incident (v0.46): id = trip_incidents.id — lái gửi; nhận: Đội xe + BDSC + KHKD
+//   - tms_repair_approval / tms_repair_decided (v0.48, GĐ2B): id = repair_quotes.id —
+//                  người trình gọi → người duyệt đúng cấp; người duyệt gọi → người trình
+//   - tms_repair_done / tms_repair_closed (v0.48): id = repair_orders.id —
+//                  BDSC báo xong → Đội xe của xe; Đội xe nhận / không nhận → BDSC
 //
 // Deploy:  supabase functions deploy send-push --project-ref qvcqkciobetttltlqqjq
 // Secrets: VAPID_PUBLIC_KEY · VAPID_PRIVATE_KEY · VAPID_SUBJECT
@@ -35,6 +39,7 @@ import webpush from 'npm:web-push@3.6.7'
 import { corsHeaders } from '../_shared/cors.ts'
 
 type PushEvent = 'chat_message' | 'pin' | 'news' | 'leave' | 'tms_assignment' | 'tms_driver_reject' | 'tms_checklist_fail' | 'tms_incident'
+  | 'tms_repair_approval' | 'tms_repair_decided' | 'tms_repair_done' | 'tms_repair_closed'
 
 interface RequestBody {
   event: PushEvent
@@ -88,7 +93,8 @@ serve(async (req: Request) => {
     let body: RequestBody
     try { body = await req.json() as RequestBody }
     catch { return json({ ok: false, error: 'Body không hợp lệ.' }, 400) }
-    if (!body?.id || !['chat_message', 'pin', 'news', 'leave', 'tms_assignment', 'tms_driver_reject', 'tms_checklist_fail', 'tms_incident'].includes(body?.event)) {
+    if (!body?.id || !['chat_message', 'pin', 'news', 'leave', 'tms_assignment', 'tms_driver_reject', 'tms_checklist_fail', 'tms_incident',
+      'tms_repair_approval', 'tms_repair_decided', 'tms_repair_done', 'tms_repair_closed'].includes(body?.event)) {
       return json({ ok: false, error: 'event/id không hợp lệ.' }, 400)
     }
 
@@ -212,6 +218,63 @@ serve(async (req: Request) => {
         payload = { title: '🔧 Kiểm tra xe không đạt', body: `${code} · ${who}: ${trunc(String(ev.flag ?? ''))}`, url: '/tms/dispatch' }
       } else {
         payload = { title: ev.need_support ? '🚨 Sự cố — cần hỗ trợ' : '⚠ Báo sự cố', body: `${code} · ${who}: ${trunc(String(ev.description ?? ''))}`, url: '/tms/dispatch' }
+      }
+    } else if (body.event === 'tms_repair_approval' || body.event === 'tms_repair_decided'
+            || body.event === 'tms_repair_done' || body.event === 'tms_repair_closed') {
+      const tmsUsers = async (roles: string[], dept: string | null, headOnly = false): Promise<string[]> => {
+        const { data } = await admin.from('tms_user_roles')
+          .select('user_id, role, department_id, users!tms_user_roles_user_id_fkey!inner(is_active, role)')
+          .is('deleted_at', null).in('role', roles).eq('users.is_active', true)
+        // deno-lint-ignore no-explicit-any
+        return ((data ?? []) as any[])
+          .filter(r => r.role !== 'doi_xe' || !dept || !r.department_id || r.department_id === dept)
+          .filter(r => !headOnly || r.role !== 'bdsc' || r.users?.role === 'truong_phong')
+          .map(r => r.user_id as string)
+      }
+      const money = (n: unknown) => Number(n ?? 0).toLocaleString('vi-VN') + ' đ'
+      if (body.event === 'tms_repair_approval' || body.event === 'tms_repair_decided') {
+        const { data: q } = await admin.from('repair_quotes')
+          .select('code, status, total_amount, sole_source_reason, submitted_by, decided_by, order_id, repair_orders(approved_total, vehicles(plate_number))')
+          .eq('id', body.id).maybeSingle()
+        if (!q) return json({ ok: false, error: 'Báo giá không tồn tại.' }, 404)
+        // deno-lint-ignore no-explicit-any
+        const ord = q.repair_orders as any
+        const plate = ord?.vehicles?.plate_number ?? ''
+        const url = `/tms/repairs?phieu=${q.order_id}`
+        if (body.event === 'tms_repair_approval') {
+          if (q.submitted_by !== callerId || q.status !== 'trinh') return json({ ok: false, error: 'Không phải thao tác của bạn.' }, 403)
+          const { data: st } = await admin.from('tms_settings').select('value').eq('key', 'repair_approval_levels').maybeSingle()
+          const total = Number(ord?.approved_total ?? 0) + Number(q.total_amount ?? 0)
+          // deno-lint-ignore no-explicit-any
+          const lv = ((st?.value ?? []) as any[]).find(l => l.max === null || l.max === undefined || total <= Number(l.max))
+          const head = !q.sole_source_reason && lv?.approver === 'bdsc_head'
+          recipients = [...new Set([...(await tmsUsers(['bgd'], null)), ...(head ? await tmsUsers(['bdsc'], null, true) : [])])]
+          payload = { title: '🧾 Báo giá sửa chữa chờ duyệt', body: `${q.code} · xe ${plate} · ${money(q.total_amount)}`, url }
+        } else {
+          if (q.decided_by !== callerId || !q.submitted_by) return json({ ok: false, error: 'Không phải thao tác của bạn.' }, 403)
+          recipients = [q.submitted_by]
+          payload = { title: q.status === 'duyet' ? '✅ Báo giá sửa chữa được duyệt' : '❌ Báo giá sửa chữa bị từ chối',
+            body: `${q.code} · xe ${plate} · ${money(q.total_amount)}`, url }
+        }
+      } else {
+        const { data: o } = await admin.from('repair_orders')
+          .select('code, status, team_department_id, finished_by, accepted_by, updated_by, vehicles(plate_number)')
+          .eq('id', body.id).maybeSingle()
+        if (!o) return json({ ok: false, error: 'Phiếu không tồn tại.' }, 404)
+        // deno-lint-ignore no-explicit-any
+        const plate = (o.vehicles as any)?.plate_number ?? ''
+        const url = `/tms/repairs?phieu=${body.id}`
+        if (body.event === 'tms_repair_done') {
+          if (o.finished_by !== callerId || o.status !== 'cho_nghiem_thu') return json({ ok: false, error: 'Không phải thao tác của bạn.' }, 403)
+          recipients = await tmsUsers(['doi_xe'], o.team_department_id)
+          payload = { title: '🔧 Xe sửa xong — chờ nhận xe', body: `${o.code} · xe ${plate}`, url }
+        } else {
+          const accepted = o.status === 'hoan_thanh' && o.accepted_by === callerId
+          const refused = o.status === 'dang_sua' && o.updated_by === callerId
+          if (!accepted && !refused) return json({ ok: false, error: 'Không phải thao tác của bạn.' }, 403)
+          recipients = await tmsUsers(['bdsc'], null)
+          payload = { title: accepted ? '✅ Đội xe đã nhận xe' : '↩ Đội xe không nhận xe', body: `${o.code} · xe ${plate}`, url }
+        }
       }
     } else {
       // leave — 2 pha: đơn mới (pending, caller = chủ đơn) hoặc đã quyết (caller = người duyệt)

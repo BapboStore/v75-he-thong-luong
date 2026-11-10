@@ -25,6 +25,7 @@ import {
   type DocType, type FleetStatusRow, type FuelNorm, type MaintenanceLevel, type MaintenancePlan,
   type MaintenanceRecord, type OdometerReading, type TechStatus, type VehicleDoc,
 } from '@/lib/tmsFleet'
+import { VehicleRepairTab } from '@/components/tms/RepairWidgets'
 import { cn, fmtVND } from '@/lib/utils'
 
 export interface FleetPerms { canTech: boolean; canOdo: boolean; canNorm: boolean; canApprove: boolean }
@@ -39,7 +40,7 @@ interface Props {
   onChanged: () => void
 }
 
-type Tab = 'docs' | 'maint' | 'odo' | 'norms'
+type Tab = 'docs' | 'maint' | 'odo' | 'norms' | 'repair'
 const fmtDate = (d: string | null | undefined) => (d ? d.slice(0, 10).split('-').reverse().join('/') : '—')
 const fmtKm = (n: number | null | undefined) => (n === null || n === undefined ? '—' : `${Math.round(n).toLocaleString('vi-VN')} km`)
 const today = () => new Date()
@@ -235,7 +236,7 @@ export function VehicleTechPanel({ vehicle, status, levels, perms, nameOf, onBac
       {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
 
       <div className="flex gap-1 overflow-x-auto border-b">
-        {([['docs', 'Giấy tờ'], ['maint', 'Bảo dưỡng'], ['odo', 'Số km'], ['norms', 'Định mức nhiên liệu']] as [Tab, string][])
+        {([['docs', 'Giấy tờ'], ['maint', 'Bảo dưỡng'], ['odo', 'Số km'], ['norms', 'Định mức nhiên liệu'], ['repair', 'Sửa chữa & phụ tùng']] as [Tab, string][])
           .filter(([k]) => isV75 || k === 'docs' || k === 'odo')
           .map(([k, l]) => (
             <button key={k} type="button" onClick={() => setTab(k)}
@@ -243,6 +244,8 @@ export function VehicleTechPanel({ vehicle, status, levels, perms, nameOf, onBac
                 tab === k ? 'border-primary text-primary' : 'border-transparent text-muted-foreground hover:text-foreground')}>{l}</button>
           ))}
       </div>
+
+      {tab === 'repair' && <VehicleRepairTab vehicleId={vehicle.id} />}
 
       {tab === 'docs' && (
         <div className="space-y-2">

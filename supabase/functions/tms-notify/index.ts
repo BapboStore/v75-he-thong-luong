@@ -49,6 +49,8 @@ const LEVEL_TEXT: Record<string, string> = {
 
 /** Vai trò nhận theo loại cảnh báo; doi_xe lọc theo đội của cảnh báo. */
 function rolesFor(a: Alert): Role[] {
+  // v0.48 (GĐ2B): cảnh báo sửa chữa — nằm xưởng lâu / chờ duyệt lâu / sửa khẩn chưa báo giá
+  if (a.alert_type === 'repair') return a.level === 'warn' ? ['bdsc', 'doi_xe'] : ['bdsc', 'doi_xe', 'bgd']
   const base: Role[] = a.alert_type === 'vehicle_doc' || a.alert_type === 'maintenance' ? ['bdsc', 'doi_xe']
     : a.alert_type === 'driver_license' || a.alert_type === 'driver_health' ? ['tchc', 'doi_xe']
     : ['khkd']

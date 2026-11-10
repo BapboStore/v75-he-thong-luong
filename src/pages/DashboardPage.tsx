@@ -13,6 +13,7 @@ import { formatDateTime, fmtVND, fmtVNDShort, errorText } from '@/lib/utils'
 import { Skeleton } from '@/components/ui/skeleton'
 import { CheckinCard } from '@/components/CheckinCard'
 import { TmsAlertsCard } from '@/components/tms/TmsAlertsCard'
+import { TmsRepairPendingCard } from '@/components/tms/RepairWidgets'
 import { DriverAppLink } from '@/components/driver/DriverAppLink'
 
 const AUTO_REFRESH_MS = 5 * 60 * 1000 // 5 phút
@@ -234,6 +235,9 @@ export default function DashboardPage() {
 
       {/* v0.44 — cảnh báo vận tải (chỉ cán bộ có vai trò TMS, ẩn khi không có) */}
       <TmsAlertsCard compact />
+
+      {/* v0.48 — sửa chữa chờ duyệt / chờ nhận xe (ẩn khi không có việc) */}
+      <TmsRepairPendingCard />
 
       {/* KPI Cards — chỉ admin */}
       {isAdmin && (

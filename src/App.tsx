@@ -42,6 +42,8 @@ const TmsCatalogPage     = lazy(() => import('@/pages/TmsCatalogPage'))
 const TmsFleetPage       = lazy(() => import('@/pages/TmsFleetPage'))
 const TmsOrdersPage      = lazy(() => import('@/pages/TmsOrdersPage'))
 const TmsDispatchPage    = lazy(() => import('@/pages/TmsDispatchPage'))
+const TmsRepairsPage     = lazy(() => import('@/pages/TmsRepairsPage'))
+const TmsPartsPage       = lazy(() => import('@/pages/TmsPartsPage'))
 const DriverAppPage      = lazy(() => import('@/pages/DriverAppPage'))
 
 function PageFallback() {
@@ -88,6 +90,8 @@ export default function App() {
               <Route path="tms/fleet"   element={<TmsFleetPage />} />
               <Route path="tms/orders"  element={<TmsOrdersPage />} />
               <Route path="tms/dispatch" element={<TmsDispatchPage />} />
+              <Route path="tms/repairs" element={<TmsRepairsPage />} />
+              <Route path="tms/parts"   element={<TmsPartsPage />} />
               <Route path="payslip"     element={<PayslipPage />} />
               <Route path="attendance"  element={<ProtectedRoute roles={['truong_phong','admin_luong','admin_he_thong']}><AttendancePage /></ProtectedRoute>} />
               <Route path="attendance/daily" element={<ProtectedRoute roles={['truong_phong','admin_luong','admin_he_thong']}><AttendanceDailyPage /></ProtectedRoute>} />
