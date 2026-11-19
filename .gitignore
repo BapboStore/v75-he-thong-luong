@@ -41,3 +41,6 @@ Thumbs.db
 # Khoá tài khoản dịch vụ Google (đọc Google Sheets chấm công) — TUYỆT ĐỐI không commit
 secrets/
 *service-account*.json
+
+# Cau hinh sao luu (chua mat khau DB + service role key)
+.env.backup

@@ -14,6 +14,7 @@ export default defineConfig({
   },
   build: {
     outDir: 'dist',
-    sourcemap: true,
+    // KHÔNG bật sourcemap ở bản production: file .map lộ toàn bộ mã nguồn trên hosting.
+    sourcemap: false,
   },
 })

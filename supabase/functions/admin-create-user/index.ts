@@ -4,7 +4,7 @@
 // Mục đích:
 //   Cho phép admin_he_thong tạo tài khoản người dùng mới trực tiếp
 //   từ trang /users (không cần chạy seed-users.mjs thủ công).
-//   Tạo cả Auth user (email = cccd@v75.local, MK = 8888V75) lẫn
+//   Tạo cả Auth user (email ngẫu nhiên @v75.local, MK tạm ngẫu nhiên) lẫn
 //   row trong public.users.
 //
 // Bảo mật:
@@ -40,7 +40,7 @@ const corsHeaders = {
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 }
 
-const DEFAULT_PASSWORD = '8888V75'
+import { genTempPassword } from '../_shared/tempPassword.ts'
 const VALID_ROLES = ['user', 'truong_phong', 'admin_luong', 'admin_he_thong'] as const
 const CCCD_REGEX = /^[0-9]{9,12}$/
 
@@ -138,10 +138,14 @@ serve(async (req: Request) => {
     }
 
     // ===== 6. Tạo Auth user =====
-    const email = `${cccd}@v75.local`
+    // v0.48.1: email kỹ thuật NGẪU NHIÊN (không suy ra từ CCCD) để không ai gọi
+    // thẳng Supabase Auth dò mật khẩu, lách cơ chế khoá của auth-lockout.
+    const email = `u${crypto.randomUUID().replace(/-/g, '').slice(0, 20)}@v75.local`
+    // v0.48.2: MK tạm ngẫu nhiên riêng từng người (không còn 8888V75)
+    const tempPassword = genTempPassword()
     const { data: authData, error: authErr } = await adminClient.auth.admin.createUser({
       email,
-      password: DEFAULT_PASSWORD,
+      password: tempPassword,
       email_confirm: true,   // bypass email confirmation
     })
 
@@ -194,7 +198,8 @@ serve(async (req: Request) => {
       ok: true,
       cccd,
       user_id: newAuthId,
-      message: `Đã tạo tài khoản ${cccd} với role ${role}. Mật khẩu mặc định: ${DEFAULT_PASSWORD}. User phải đổi MK ở lần đăng nhập đầu tiên.`,
+      password: tempPassword,
+      message: `Đã tạo tài khoản ${cccd} với role ${role}. Mật khẩu tạm: ${tempPassword} (chỉ hiển thị lần này). User phải đổi MK ở lần đăng nhập đầu tiên.`,
     }, 200)
 
   } catch (e) {

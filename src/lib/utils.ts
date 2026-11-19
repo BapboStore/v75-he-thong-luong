@@ -16,8 +16,6 @@ export function errorText(e: unknown, fallback: string): string {
   return typeof m === 'string' && m.trim() ? m : fallback
 }
 
-/** Chuyển CCCD thành email kỹ thuật để dùng với Supabase Auth */
-export const cccdToEmail = (cccd: string) => `${cccd}@v75.local`
 
 /** Validate CCCD: 9 đến 12 chữ số */
 export const isValidCccd = (cccd: string) => /^[0-9]{9,12}$/.test(cccd)

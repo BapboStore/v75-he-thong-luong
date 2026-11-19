@@ -1349,6 +1349,11 @@ export interface AuthLockoutResponse {
   failed_attempts: number
   remaining_seconds: number
   remaining_attempts: number
+  /** action='login': true khi đúng mật khẩu */
+  login?: boolean
+  /** action='login': email đăng nhập Supabase Auth (chỉ khi đúng MK) */
+  email?: string
+  inactive?: boolean
 }
 
 /**
@@ -1357,15 +1362,16 @@ export interface AuthLockoutResponse {
  * như client-side cũ.
  *
  * - action='check'     : đọc trạng thái lock hiện tại (không sửa).
- * - action='increment' : tăng failed_attempts; tự lock nếu >= 5.
+ * - action='login'     : kiểm tra MK phía máy chủ; sai → tăng đếm/khoá, đúng → trả email.
  * - action='reset'     : xoá failed_attempts (gọi sau login thành công).
  */
 export async function callAuthLockout(
-  action: 'check' | 'increment' | 'reset',
+  action: 'check' | 'login' | 'reset',
   cccd: string,
+  password?: string,
 ): Promise<AuthLockoutResponse> {
   const { data, error } = await supabase.functions.invoke('auth-lockout', {
-    body: { action, cccd },
+    body: action === 'login' ? { action, cccd, password } : { action, cccd },
   })
   if (error) {
     throw new Error(error.message || `auth-lockout (${action}) thất bại.`)
@@ -1376,26 +1382,33 @@ export async function callAuthLockout(
   return data as AuthLockoutResponse
 }
 
+export interface AdminResetResponse {
+  ok: true
+  cccd: string | null
+  issued: import('@/lib/tempPasswordSlips').IssuedPassword[]
+  failed: { cccd: string; error: string }[]
+  message: string
+}
+
 /**
- * Gọi Edge Function `admin-reset-password` để reset MK 1 user về `8888V75`
- * + set must_change_password=true. Edge Function dùng service_role key
- * server-side, không expose key ra client.
- *
- * Edge Function tự verify caller là admin_he_thong (đọc JWT). Nếu không
- * phải admin → trả 403.
+ * Gọi Edge Function `admin-reset-password` (v0.48.2) — cấp MK tạm NGẪU NHIÊN
+ * (không còn 8888V75) + must_change_password=true. MK trả về chỉ một lần.
+ * Chỉ admin_he_thong (Edge Function tự verify JWT).
  */
-export async function adminResetPassword(targetUserId: string): Promise<{ ok: true; cccd: string } | never> {
-  const { data, error } = await supabase.functions.invoke('admin-reset-password', {
-    body: { user_id: targetUserId },
-  })
-  if (error) {
-    // Edge Function trả message lỗi qua context khi status != 2xx
-    throw new Error(error.message || 'Reset mật khẩu thất bại.')
-  }
-  if (!data?.ok) {
-    throw new Error(data?.error || 'Reset mật khẩu thất bại (không rõ lý do).')
-  }
-  return data as { ok: true; cccd: string }
+export async function adminResetPassword(targetUserId: string): Promise<AdminResetResponse> {
+  return invokeReset({ user_id: targetUserId })
+}
+
+/** Cấp MK tạm cho MỌI tài khoản còn dùng MK chung cũ 8888V75 (trừ chính mình). */
+export async function adminIssueLegacyTempPasswords(): Promise<AdminResetResponse> {
+  return invokeReset({ mode: 'legacy_default' })
+}
+
+async function invokeReset(body: Record<string, string>): Promise<AdminResetResponse> {
+  const { data, error } = await supabase.functions.invoke('admin-reset-password', { body })
+  if (error) throw new Error(error.message || 'Cấp mật khẩu tạm thất bại.')
+  if (!data?.ok) throw new Error(data?.error || 'Cấp mật khẩu tạm thất bại (không rõ lý do).')
+  return data as AdminResetResponse
 }
 
 // ─── send-promotion-alert ─────────────────────────────────────────────────────
@@ -1432,12 +1445,12 @@ export interface CreateUserPayload {
 
 /**
  * Gọi Edge Function `admin-create-user` để tạo tài khoản mới (Auth + public.users).
- * Email tự động = cccd@v75.local, MK mặc định = 8888V75, must_change_password=true.
+ * Email kỹ thuật ngẫu nhiên @v75.local, MK tạm ngẫu nhiên (trả về `password`, chỉ một lần), must_change_password=true.
  * Chỉ admin_he_thong mới được gọi (Edge Function verify JWT).
  */
 export async function adminCreateUser(
   payload: CreateUserPayload,
-): Promise<{ ok: true; cccd: string; user_id: string; message: string }> {
+): Promise<{ ok: true; cccd: string; user_id: string; password: string; message: string }> {
   const body: Record<string, string> = {
     cccd: payload.cccd,
     role: payload.role,
@@ -1452,7 +1465,7 @@ export async function adminCreateUser(
   if (!data?.ok) {
     throw new Error(data?.error || 'Tạo tài khoản thất bại (không rõ lý do).')
   }
-  return data as { ok: true; cccd: string; user_id: string; message: string }
+  return data as { ok: true; cccd: string; user_id: string; password: string; message: string }
 }
 
 // ─── admin-delete-user ────────────────────────────────────────────────────────

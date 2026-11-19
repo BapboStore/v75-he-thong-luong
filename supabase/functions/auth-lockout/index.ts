@@ -64,7 +64,7 @@ function lockMinutes(priorLockoutCount: number): number {
   return 60                                  // lần 3+ → 60 phút
 }
 
-type Action = 'check' | 'increment' | 'reset'
+type Action = 'check' | 'increment' | 'reset' | 'login'
 
 /**
  * D2 (v0.19) — Ghi log đăng nhập vào activity_logs (best-effort, không làm
@@ -94,6 +94,7 @@ async function logLoginEvent(admin: any, u: UserRow, result: 'success' | 'failed
 interface RequestBody {
   action: Action
   cccd: string
+  password?: string
 }
 
 interface UserRow {
@@ -112,6 +113,11 @@ interface ResponseBody {
   remaining_seconds: number
   remaining_attempts: number
   lockout_count: number
+  /** Chỉ có ở action='login' */
+  login?: boolean
+  /** Email đăng nhập Supabase Auth — CHỈ trả khi đúng mật khẩu */
+  email?: string
+  inactive?: boolean
 }
 
 serve(async (req: Request) => {
@@ -144,8 +150,11 @@ serve(async (req: Request) => {
     if (!body?.cccd || !/^\d{9,12}$/.test(body.cccd)) {
       return json({ ok: false, error: 'CCCD phải là 9-12 chữ số.' }, 400)
     }
-    if (!['check', 'increment', 'reset'].includes(body.action)) {
-      return json({ ok: false, error: 'action phải là check / increment / reset.' }, 400)
+    if (!['check', 'increment', 'reset', 'login'].includes(body.action)) {
+      return json({ ok: false, error: 'action phải là check / login / reset.' }, 400)
+    }
+    if (body.action === 'login' && (typeof body.password !== 'string' || body.password.length < 1 || body.password.length > 200)) {
+      return json({ ok: false, error: 'Thiếu mật khẩu.' }, 400)
     }
 
     const admin = createClient(SUPABASE_URL, SERVICE_ROLE_KEY, {
@@ -171,6 +180,7 @@ serve(async (req: Request) => {
         remaining_seconds: 0,
         remaining_attempts: MAX_FAILED,
         lockout_count: 0,
+        ...(body.action === 'login' ? { login: false } : {}),
       })
     }
 
@@ -189,6 +199,56 @@ serve(async (req: Request) => {
         remaining_attempts: Math.max(0, MAX_FAILED - curFailed),
         lockout_count: curLockoutCount,
       })
+    }
+
+    // ---------- action = increment (CŨ — vô hiệu, v0.48.1) ----------
+    // Trước đây ai biết CCCD cũng gọi increment để khoá người khác mà không
+    // cần đoán mật khẩu. Nay chỉ tăng bộ đếm khi action='login' sai MK thật.
+    // Giữ action để client cũ không lỗi: trả trạng thái hiện tại, không sửa.
+    if (body.action === 'increment') {
+      return jsonOk({
+        locked: stillLocked,
+        failed_attempts: curFailed,
+        remaining_seconds: stillLocked ? Math.ceil((lockedUntilMs - now) / 1000) : 0,
+        remaining_attempts: Math.max(0, MAX_FAILED - curFailed),
+        lockout_count: curLockoutCount,
+      })
+    }
+
+    // ---------- action = login (v0.48.1) ----------
+    // Kiểm tra mật khẩu PHÍA MÁY CHỦ. Đúng → trả email đăng nhập (ngẫu nhiên,
+    // không suy ra từ CCCD) để client gọi auth.signInWithPassword. Sai → tăng
+    // bộ đếm / khoá. Không biết email thì không gọi thẳng Supabase Auth để dò
+    // mật khẩu được → không lách được cơ chế khoá.
+    if (body.action === 'login') {
+      if (!u.is_active) {
+        return jsonOk({ locked: false, failed_attempts: curFailed, remaining_seconds: 0,
+          remaining_attempts: Math.max(0, MAX_FAILED - curFailed), lockout_count: curLockoutCount,
+          login: false, inactive: true })
+      }
+      if (stillLocked) {
+        return jsonOk({ locked: true, failed_attempts: curFailed,
+          remaining_seconds: Math.ceil((lockedUntilMs - now) / 1000), remaining_attempts: 0,
+          lockout_count: curLockoutCount, login: false })
+      }
+      const { data: okPw, error: vErr } = await admin.rpc('auth_verify_password', {
+        p_user_id: u.id, p_password: body.password,
+      })
+      if (vErr) return json({ ok: false, error: `Lỗi kiểm tra mật khẩu: ${vErr.message}` }, 500)
+      if (okPw === true) {
+        const { data: au, error: aErr } = await admin.auth.admin.getUserById(u.id)
+        if (aErr || !au?.user?.email) {
+          return json({ ok: false, error: 'Không đọc được tài khoản đăng nhập.' }, 500)
+        }
+        await admin.from('users').update({
+          failed_attempts: 0, locked_until: null, lockout_count: 0,
+          last_login_at: new Date().toISOString(),
+        }).eq('id', u.id)
+        await logLoginEvent(admin, u, 'success')
+        return jsonOk({ locked: false, failed_attempts: 0, remaining_seconds: 0,
+          remaining_attempts: MAX_FAILED, lockout_count: 0, login: true, email: au.user.email })
+      }
+      // Sai mật khẩu → rơi xuống nhánh tăng bộ đếm bên dưới
     }
 
     // ---------- action = reset ----------
@@ -283,6 +343,7 @@ serve(async (req: Request) => {
       remaining_seconds: lockedNow ? lockMinutes(curLockoutCount) * 60 : 0,
       remaining_attempts: Math.max(0, MAX_FAILED - newFailed),
       lockout_count: newLockoutCount,
+      ...(body.action === 'login' ? { login: false } : {}),
     })
   } catch (e) {
     return json({

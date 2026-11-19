@@ -13,7 +13,7 @@ import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from '@/components/ui/dialog'
 import {
-  adminCreateUser, adminDeleteUser, adminResetPassword, listDepartments, listEmployees, listUsers, updateUserRow,
+  adminCreateUser, adminDeleteUser, adminIssueLegacyTempPasswords, adminResetPassword, listDepartments, listEmployees, listUsers, updateUserRow,
   type CreateUserPayload,
 } from '@/lib/api'
 import { useAuth } from '@/contexts/AuthContext'
@@ -23,6 +23,8 @@ import {
   type AppUser, type Department, type EmployeeFull, type UserRole,
 } from '@/lib/types'
 import { errorText } from '@/lib/utils'
+import { TempPasswordDialog } from '@/components/TempPasswordDialog'
+import type { IssuedPassword } from '@/lib/tempPasswordSlips'
 
 const ROLES: UserRole[] = ['user', 'truong_phong', 'admin_luong', 'admin_he_thong']
 const CCCD_REGEX = /^[0-9]{9,12}$/
@@ -80,7 +82,7 @@ function CreateUserForm({ form, setForm, departments, freeEmployees, onClose, on
           required
         />
         {cccdError && <p className="text-xs text-destructive">{cccdError}</p>}
-        <p className="text-xs text-muted-foreground">Email đăng nhập sẽ là <code>{form.cccd || 'CCCD'}@v75.local</code>. Mật khẩu mặc định: <code>8888V75</code>.</p>
+        <p className="text-xs text-muted-foreground">Người dùng đăng nhập bằng số CCCD. Mật khẩu tạm được sinh ngẫu nhiên và hiện một lần sau khi tạo.</p>
       </div>
 
       <div className="space-y-2">
@@ -194,6 +196,9 @@ export default function UsersPage() {
     cccd: '', role: 'user', department_id: '', employee_id: '',
   })
   const [creating, setCreating] = useState(false)
+  // MK tạm vừa cấp — hiển thị một lần (v0.48.2)
+  const [issued, setIssued] = useState<IssuedPassword[] | null>(null)
+  const [issuingLegacy, setIssuingLegacy] = useState(false)
 
   const reload = async () => {
     setLoading(true); setError(null)
@@ -286,7 +291,11 @@ export default function UsersPage() {
       if (createForm.department_id) payload.department_id = createForm.department_id
       if (createForm.employee_id)   payload.employee_id   = createForm.employee_id
       const resp = await adminCreateUser(payload)
-      setInfo(resp.message)
+      setInfo(`Đã tạo tài khoản ${resp.cccd}. Mật khẩu tạm hiển thị ở bảng bên dưới — in phiếu giao người dùng.`)
+      const emp = employees.find(x => x.id === payload.employee_id || x.cccd === payload.cccd)
+      setIssued([{ user_id: resp.user_id, cccd: resp.cccd, ho_ten: emp?.ho_ten ?? null,
+        department: departments.find(d => d.id === (payload.department_id ?? emp?.department_id))?.name ?? null,
+        password: resp.password }])
       setOpenCreate(false)
       await reload()
     } catch (err) {
@@ -309,21 +318,25 @@ export default function UsersPage() {
     if (bulkTargets.length === 0) return
     if (!confirm(`Tạo ${bulkTargets.length} tài khoản cho nhân viên đang làm việc chưa có tài khoản?
 ` +
-      'Tên đăng nhập = số CCCD, mật khẩu mặc định 8888V75, bắt buộc đổi ở lần đăng nhập đầu.')) return
+      'Tên đăng nhập = số CCCD, mỗi người một mật khẩu tạm riêng (in phiếu sau khi tạo), bắt buộc đổi ở lần đăng nhập đầu.')) return
     setError(null); setInfo(null)
     let ok = 0
     const fails: string[] = []
+    const made: IssuedPassword[] = []
     for (const [i, e] of bulkTargets.entries()) {
       setBulkProgress(`${i + 1}/${bulkTargets.length}`)
       try {
-        await adminCreateUser({ cccd: e.cccd, role: 'user', department_id: e.department_id ?? undefined, employee_id: e.id })
+        const r = await adminCreateUser({ cccd: e.cccd, role: 'user', department_id: e.department_id ?? undefined, employee_id: e.id })
+        made.push({ user_id: r.user_id, cccd: r.cccd, ho_ten: e.ho_ten,
+          department: departments.find(d => d.id === e.department_id)?.name ?? null, password: r.password })
         ok++
       } catch (err) {
         fails.push(`${e.ho_ten} (${e.cccd}): ${errorText(err, 'lỗi')}`)
       }
     }
     setBulkProgress(null)
-    setInfo(`Đã tạo ${ok}/${bulkTargets.length} tài khoản nhân viên (đăng nhập bằng CCCD, mật khẩu mặc định 8888V75).`)
+    setInfo(`Đã tạo ${ok}/${bulkTargets.length} tài khoản nhân viên. In phiếu mật khẩu tạm ở bảng bên dưới.`)
+    if (made.length) setIssued(made)
     if (fails.length) setError(`Không tạo được ${fails.length} tài khoản: ${fails.slice(0, 5).join('; ')}${fails.length > 5 ? '…' : ''}`)
     await reload()
   }
@@ -348,11 +361,9 @@ export default function UsersPage() {
     setResetting(true); setError(null); setInfo(null)
     try {
       const resp = await adminResetPassword(resetTarget.id)
-      setInfo(
-        `Đã reset mật khẩu user ${resp.cccd} về mặc định 8888V75. ` +
-        'User sẽ phải đổi mật khẩu khi đăng nhập lần kế tiếp.',
-      )
+      setInfo(`Đã cấp mật khẩu tạm mới cho ${resp.cccd}. User phải đổi mật khẩu khi đăng nhập lần kế tiếp.`)
       setResetTarget(null)
+      setIssued(resp.issued)
       await reload()
     } catch (err) {
       setError(errorText(err, 'Reset mật khẩu thất bại.'))
@@ -361,15 +372,33 @@ export default function UsersPage() {
     }
   }
 
+  const onIssueLegacy = async () => {
+    if (!confirm('Cấp mật khẩu tạm RIÊNG cho mọi tài khoản còn dùng mật khẩu chung cũ 8888V75?\n\n' +
+      'Sau khi cấp, 8888V75 không đăng nhập được nữa. Hãy in phiếu và giao tận tay từng người ngay sau đó.')) return
+    setIssuingLegacy(true); setError(null); setInfo(null)
+    try {
+      const resp = await adminIssueLegacyTempPasswords()
+      if (resp.issued.length === 0) setInfo('Không còn tài khoản nào dùng mật khẩu chung 8888V75.')
+      else { setInfo(resp.message); setIssued(resp.issued) }
+      if (resp.failed.length) setError(`Lỗi ${resp.failed.length} tài khoản: ${resp.failed.slice(0, 5).map(f => `${f.cccd}: ${f.error}`).join('; ')}`)
+      await reload()
+    } catch (err) {
+      setError(errorText(err, 'Cấp mật khẩu tạm thất bại.'))
+    } finally {
+      setIssuingLegacy(false)
+    }
+  }
+
   return (
     <div className="space-y-4">
+      <TempPasswordDialog rows={issued} onClose={() => setIssued(null)} />
       <div className="flex items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold flex items-center gap-2">
             <ShieldCheck className="h-6 w-6 text-primary" /> Tài khoản &amp; Phân quyền
           </h1>
           <p className="text-sm text-muted-foreground">
-            Chỉ admin_he_thong. Nút <KeyRound className="inline h-3 w-3" /> reset mật khẩu về mặc định <code>8888V75</code>;
+            Chỉ admin_he_thong. Nút <KeyRound className="inline h-3 w-3" /> cấp mật khẩu tạm mới (ngẫu nhiên, in phiếu giao tận tay);
             nút <UserPlus className="inline h-3 w-3" /> tạo tài khoản mới;
             nút <Trash2 className="inline h-3 w-3 text-destructive" /> xóa tài khoản vĩnh viễn.
           </p>
@@ -377,9 +406,14 @@ export default function UsersPage() {
         <div className="flex flex-wrap justify-end gap-2 shrink-0">
           <Button variant="outline" onClick={onBulkCreate} disabled={!!bulkProgress || bulkTargets.length === 0}
             className="flex items-center gap-2"
-            title="Tạo tài khoản (CCCD + mật khẩu 8888V75) cho mọi nhân viên đang làm việc chưa có tài khoản">
+            title="Tạo tài khoản (CCCD + mật khẩu tạm riêng) cho mọi nhân viên đang làm việc chưa có tài khoản">
             {bulkProgress ? <Loader2 className="h-4 w-4 animate-spin" /> : <Users className="h-4 w-4" />}
             {bulkProgress ? `Đang tạo ${bulkProgress}` : `Tạo TK cho NV chưa có (${bulkTargets.length})`}
+          </Button>
+          <Button variant="outline" onClick={onIssueLegacy} disabled={issuingLegacy} className="flex items-center gap-2"
+            title="Cấp mật khẩu tạm riêng cho các tài khoản còn dùng mật khẩu chung cũ 8888V75">
+            {issuingLegacy ? <Loader2 className="h-4 w-4 animate-spin" /> : <KeyRound className="h-4 w-4" />}
+            {issuingLegacy ? 'Đang cấp…' : 'Cấp MK tạm (TK còn MK chung)'}
           </Button>
           <Button onClick={onOpenCreate} className="flex items-center gap-2">
             <UserPlus className="h-4 w-4" /> Thêm tài khoản
@@ -459,7 +493,7 @@ export default function UsersPage() {
                         size="sm"
                         variant="outline"
                         onClick={() => setResetTarget(u)}
-                        title="Reset mật khẩu về 8888V75"
+                        title="Cấp mật khẩu tạm mới"
                       >
                         <KeyRound className="h-3 w-3" />
                       </Button>
@@ -543,7 +577,7 @@ export default function UsersPage() {
               <KeyRound className="h-5 w-5 text-primary" /> Xác nhận reset mật khẩu
             </DialogTitle>
             <DialogDescription>
-              Mật khẩu sẽ được đặt về <code>8888V75</code>. User phải đổi mật khẩu khi đăng nhập lần kế tiếp.
+              Hệ thống sinh mật khẩu tạm ngẫu nhiên mới (hiện một lần để in phiếu). User phải đổi mật khẩu khi đăng nhập lần kế tiếp.
               Đồng thời bộ đếm khoá (failed_attempts + locked_until) cũng được xoá.
             </DialogDescription>
           </DialogHeader>
@@ -611,7 +645,7 @@ export default function UsersPage() {
               <UserPlus className="h-5 w-5 text-primary" /> Tạo tài khoản mới
             </DialogTitle>
             <DialogDescription>
-              Tạo tài khoản Supabase Auth + hồ sơ user. Mật khẩu mặc định <code>8888V75</code>;
+              Tạo tài khoản Supabase Auth + hồ sơ user. Mật khẩu tạm ngẫu nhiên hiện một lần sau khi tạo (in phiếu);
               user phải đổi MK ở lần đăng nhập đầu tiên.
             </DialogDescription>
           </DialogHeader>

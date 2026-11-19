@@ -11,7 +11,6 @@ import { ORG, AUTHOR } from '@/lib/org'
 import { isValidCccd } from '@/lib/utils'
 import { callAuthLockout } from '@/lib/api'
 
-const MAX_FAILED = 5
 
 export default function LoginPage() {
   const { session, signInWithCccd, loading } = useAuth()
@@ -81,30 +80,14 @@ export default function LoginPage() {
     setSubmitting(false)
 
     if (result.ok) {
-      // 2a. Đăng nhập OK → reset failed_attempts server-side (best-effort).
-      // AuthContext đã update last_login_at + failed_attempts=0 trực tiếp qua RLS
-      // self-update; gọi Edge Function reset chỉ là backup phòng RLS chặn.
-      try { await callAuthLockout('reset', cccd) } catch { /* ignore */ }
       navigate(from, { replace: true })
       return
     }
-
-    // 2b. Đăng nhập sai → increment server-side
-    try {
-      const resp = await callAuthLockout('increment', cccd)
-      if (resp.locked) {
-        setServerLocked(true)
-        setSecondsLeft(resp.remaining_seconds)
-        setError(`Bạn đã sai ${MAX_FAILED} lần. Tài khoản bị khoá ${Math.ceil(resp.remaining_seconds / 60)} phút.`)
-      } else {
-        setError(`${result.message} (Còn ${resp.remaining_attempts} lần thử)`)
-      }
-    } catch (e) {
-      // Edge Function increment fail → vẫn báo lỗi sai MK cho user
-      // eslint-disable-next-line no-console
-      console.warn('[V75] auth-lockout increment thất bại:', e)
-      setError(result.message)
+    if (result.lockedSeconds && result.lockedSeconds > 0) {
+      setServerLocked(true)
+      setSecondsLeft(result.lockedSeconds)
     }
+    setError(result.message)
   }
 
   return (
@@ -122,7 +105,7 @@ export default function LoginPage() {
         <Card className="shadow-lg">
           <CardHeader>
             <CardTitle className="flex items-center gap-2"><ShieldCheck className="h-5 w-5 text-primary" /> Đăng nhập</CardTitle>
-            <CardDescription>Lần đầu sử dụng, mật khẩu mặc định là <code className="rounded bg-muted px-1">8888V75</code></CardDescription>
+            <CardDescription>Lần đầu sử dụng, dùng mật khẩu tạm trên phiếu được cấp</CardDescription>
           </CardHeader>
           <CardContent>
             <form onSubmit={onSubmit} className="space-y-4">

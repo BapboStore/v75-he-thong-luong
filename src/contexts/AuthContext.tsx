@@ -9,7 +9,8 @@ import {
 } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { supabase } from '@/lib/supabase'
-import { cccdToEmail, errorText } from '@/lib/utils'
+import { errorText } from '@/lib/utils'
+import { callAuthLockout, type AuthLockoutResponse } from '@/lib/api'
 import type { AppUser, AuthProfile, Department, Employee, UserRole } from '@/lib/types'
 
 // =============================================================
@@ -58,11 +59,15 @@ function writeCachedProfile(p: AuthProfile | null) {
   }
 }
 
+export type SignInResult =
+  | { ok: true }
+  | { ok: false; message: string; lockedSeconds?: number }
+
 interface AuthContextValue {
   loading: boolean
   session: Session | null
   profile: AuthProfile | null
-  signInWithCccd: (cccd: string, password: string) => Promise<{ ok: true } | { ok: false; message: string }>
+  signInWithCccd: (cccd: string, password: string) => Promise<SignInResult>
   signOut: () => Promise<void>
   refreshProfile: () => Promise<void>
   changePassword: (newPassword: string) => Promise<{ ok: boolean; message?: string }>
@@ -275,44 +280,38 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => { mounted = false; clearTimeout(hardTimeout); sub.subscription.unsubscribe() }
   }, [loadProfile])
 
-  /** Đăng nhập bằng CCCD. Tự kiểm tra khoá 5'/5 lần sai. */
-  const signInWithCccd = useCallback(async (cccd: string, password: string) => {
-    // 1. Tra cứu user theo CCCD để kiểm tra khoá / is_active
-    const { data: ures } = await supabase
-      .from('users')
-      .select('id,is_active,failed_attempts,locked_until')
-      .eq('cccd', cccd)
-      .maybeSingle()
-
-    if (ures && !ures.is_active) {
-      return { ok: false, message: 'Tài khoản đã bị vô hiệu hoá. Liên hệ quản trị hệ thống.' } as const
+  /**
+   * Đăng nhập bằng CCCD (v0.48.1). Mật khẩu được kiểm tra PHÍA MÁY CHỦ qua
+   * Edge Function `auth-lockout` (action='login'): máy chủ đếm sai / khoá, và
+   * chỉ khi đúng mật khẩu mới trả email đăng nhập (ngẫu nhiên, không suy ra
+   * từ CCCD) để gọi Supabase Auth lấy phiên.
+   */
+  const signInWithCccd = useCallback(async (cccd: string, password: string): Promise<SignInResult> => {
+    let resp: AuthLockoutResponse
+    try {
+      resp = await callAuthLockout('login', cccd, password)
+    } catch (e) {
+      return { ok: false, message: errorText(e, 'Không kết nối được máy chủ đăng nhập. Thử lại sau.') }
     }
-    if (ures?.locked_until && new Date(ures.locked_until) > new Date()) {
-      const remain = Math.ceil((new Date(ures.locked_until).getTime() - Date.now()) / 1000)
-      return { ok: false, message: `Tài khoản đang bị khoá. Thử lại sau ${remain}s.` } as const
+    if (resp.inactive) {
+      return { ok: false, message: 'Tài khoản đã bị vô hiệu hoá. Liên hệ quản trị hệ thống.' }
+    }
+    if (resp.locked) {
+      return {
+        ok: false,
+        lockedSeconds: resp.remaining_seconds,
+        message: `Tài khoản đang bị khoá. Thử lại sau ${Math.ceil(resp.remaining_seconds / 60)} phút.`,
+      }
+    }
+    if (!resp.login || !resp.email) {
+      return { ok: false, message: `Sai CCCD hoặc mật khẩu. (Còn ${resp.remaining_attempts} lần thử)` }
     }
 
-    // 2. Đăng nhập
-    const email = cccdToEmail(cccd)
-    const { data, error } = await supabase.auth.signInWithPassword({ email, password })
-
+    const { error } = await supabase.auth.signInWithPassword({ email: resp.email, password })
     if (error) {
-      return { ok: false, message: 'Sai CCCD hoặc mật khẩu.' } as const
+      return { ok: false, message: 'Đăng nhập không thành công. Vui lòng thử lại.' }
     }
-
-    // 3. Reset failed_attempts + last_login (RLS cho phép self-update)
-    if (data.user) {
-      await supabase
-        .from('users')
-        .update({
-          failed_attempts: 0,
-          locked_until: null,
-          last_login_at: new Date().toISOString(),
-        })
-        .eq('id', data.user.id)
-    }
-
-    return { ok: true } as const
+    return { ok: true }
   }, [])
 
   const signOut = useCallback(async () => {
