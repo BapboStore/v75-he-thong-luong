@@ -31,7 +31,12 @@ function kindOf(f: ViewableFile): Kind {
   return 'other'
 }
 
-export function DocViewer({ file, onClose }: { file: ViewableFile; onClose: () => void }) {
+export function DocViewer({ file, onClose, getUrl = getOfficeDocUrl }: {
+  file: ViewableFile
+  onClose: () => void
+  /** Lấy signed URL — mặc định bucket office-docs; Quy trình quy chế truyền bucket reg-docs. */
+  getUrl?: (path: string, downloadAs?: string) => Promise<string>
+}) {
   const kind = kindOf(file)
   const pagesRef = useRef<HTMLDivElement>(null)
   const [url, setUrl] = useState<string | null>(null)
@@ -56,7 +61,7 @@ export function DocViewer({ file, onClose }: { file: ViewableFile; onClose: () =
     let destroyPdf: (() => void) | null = null
     ;(async () => {
       try {
-        const signed = await getOfficeDocUrl(file.storage_path)
+        const signed = await getUrl(file.storage_path)
         if (!alive) return
         setUrl(signed)
         if (kind === 'other') { setProgress(null); return }
@@ -110,11 +115,11 @@ export function DocViewer({ file, onClose }: { file: ViewableFile; onClose: () =
       if (objectUrl) URL.revokeObjectURL(objectUrl)
       destroyPdf?.()
     }
-  }, [file.storage_path, file.file_name, kind])
+  }, [file.storage_path, file.file_name, kind, getUrl])
 
   const download = async () => {
     try {
-      window.location.href = await getOfficeDocUrl(file.storage_path, file.file_name)
+      window.location.href = await getUrl(file.storage_path, file.file_name)
     } catch (e) {
       setError(errorText(e, 'Không tải được file.'))
     }

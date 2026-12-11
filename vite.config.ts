@@ -11,6 +11,11 @@ export default defineConfig({
   },
   server: {
     port: 5173,
+    // Dev: /dangbo/ chuyển sang dev server site Đảng bộ (npm run dev:dangbo, cổng 5174)
+    // → cùng origin như trên v75.io.vn, dùng chung phiên đăng nhập.
+    proxy: {
+      '/dangbo': { target: 'http://localhost:5174', ws: true, changeOrigin: false },
+    },
   },
   build: {
     outDir: 'dist',

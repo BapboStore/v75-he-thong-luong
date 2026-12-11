@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { AlertCircle, Lock, ShieldCheck, User } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -10,6 +10,8 @@ import { useAuth } from '@/contexts/AuthContext'
 import { ORG, AUTHOR } from '@/lib/org'
 import { isValidCccd } from '@/lib/utils'
 import { callAuthLockout } from '@/lib/api'
+import { cn } from '@/lib/utils'
+import { DANGBO_HOME, loginTargetFromSearch } from '@/lib/loginTarget'
 
 
 export default function LoginPage() {
@@ -25,9 +27,17 @@ export default function LoginPage() {
   // Lockout state (server-side qua Edge Function `auth-lockout`)
   const [serverLocked, setServerLocked] = useState(false)
   const [secondsLeft, setSecondsLeft] = useState(0)
+  // Module 9: link /login?den=dangbo → đăng nhập xong vào thẳng Cổng Đảng bộ (/dangbo/).
+  // Trang không hiện ô chọn; chuyển qua lại dùng nút AppSwitcher trên header.
+  const target = loginTargetFromSearch(location.search)
+  // Chỉ chuyển sang site Đảng bộ khi VỪA bấm đăng nhập (người đã đăng nhập sẵn
+  // mở /login vẫn về Hệ thống lương như cũ).
+  const goDangbo = useRef(false)
 
   useEffect(() => {
-    if (!loading && session) navigate(from, { replace: true })
+    if (loading || !session) return
+    if (goDangbo.current) window.location.replace(DANGBO_HOME)
+    else navigate(from, { replace: true })
   }, [loading, session, navigate, from])
 
   // Đếm ngược thời gian khoá còn lại (client-side ticker, không gọi lại server).
@@ -76,13 +86,16 @@ export default function LoginPage() {
     if (isLocked) return
 
     setSubmitting(true)
+    goDangbo.current = target === 'dangbo'
     const result = await signInWithCccd(cccd, password)
     setSubmitting(false)
 
     if (result.ok) {
-      navigate(from, { replace: true })
+      if (target === 'dangbo') window.location.replace(DANGBO_HOME)
+      else navigate(from, { replace: true })
       return
     }
+    goDangbo.current = false
     if (result.lockedSeconds && result.lockedSeconds > 0) {
       setServerLocked(true)
       setSecondsLeft(result.lockedSeconds)
@@ -160,8 +173,12 @@ export default function LoginPage() {
                 </div>
               </div>
 
-              <Button type="submit" className="w-full" disabled={submitting || serverLocked}>
-                {submitting ? 'Đang đăng nhập...' : 'Đăng nhập'}
+              <Button
+                type="submit"
+                className={cn('w-full', target === 'dangbo' && 'bg-red-700 text-white hover:bg-red-800')}
+                disabled={submitting || serverLocked}
+              >
+                {submitting ? 'Đang đăng nhập...' : target === 'dangbo' ? 'Đăng nhập vào Đảng bộ' : 'Đăng nhập'}
               </Button>
             </form>
           </CardContent>

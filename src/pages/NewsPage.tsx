@@ -153,7 +153,8 @@ function PostEditor({ editing, onClose, onSaved }: EditorProps) {
             <div className="space-y-1.5">
               <Label htmlFor="post_category">Khối</Label>
               <Select id="post_category" value={category} onChange={e => setCategory(e.target.value as NewsCategory)}>
-                {CATEGORIES.map(c => (
+                {/* Module 9: tin khối Đảng đăng ở Cổng thông tin Đảng bộ (/dangbo/) — chỉ giữ lựa chọn khi sửa bài cũ */}
+                {CATEGORIES.filter(c => c !== 'dang' || editing?.category === 'dang').map(c => (
                   <option key={c} value={c}>{NEWS_CATEGORY_LABEL[c]}</option>
                 ))}
               </Select>
@@ -377,10 +378,17 @@ export default function NewsPage() {
                   <span className="text-xs text-muted-foreground">({catPosts.length} bài)</span>
                 </div>
 
+                {cat === 'dang' && (
+                  <a href="/dangbo/" className="mb-3 block rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-900 hover:bg-red-100 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200">
+                    <b>Tin hoạt động Đảng bộ</b> được đăng tại <u>Cổng thông tin Đảng bộ V75</u> →
+                  </a>
+                )}
                 {catPosts.length === 0 ? (
+                  cat === 'dang' ? null : (
                   <div className="rounded-lg border border-dashed bg-card/50 py-8 text-center text-xs text-muted-foreground">
                     Chưa có bài viết.
                   </div>
+                  )
                 ) : (
                   <div className="space-y-3">
                     {catPosts.map(p => (

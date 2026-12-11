@@ -1,0 +1,35 @@
+# =====================================================================
+# V75 — Cổng thông tin Đảng bộ tại https://v75.io.vn/dangbo/ (Module 9)
+# File này nằm trong public_html/dangbo/. Có RewriteEngine riêng nên luật
+# rewrite của web lương (public_html/.htaccess) KHÔNG áp vào thư mục này
+# → phải tự khai báo HTTPS + SPA fallback về /dangbo/index.html.
+# Header bảo mật (X-Frame-Options, HSTS…) kế thừa từ .htaccess gốc.
+# =====================================================================
+
+Options -MultiViews -Indexes
+DirectoryIndex index.html
+
+RewriteEngine On
+RewriteBase /dangbo/
+
+# Bắt buộc HTTPS
+RewriteCond %{HTTPS} !=on
+RewriteCond %{HTTP:X-Forwarded-Proto} !=https
+RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+
+# SPA fallback — mọi route trong /dangbo/ không phải file/thư mục thật → index.html của site Đảng bộ
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule ^ index.html [L]
+
+<IfModule mod_headers.c>
+  # Site Đảng bộ không cần camera/micro/GPS
+  Header always set Permissions-Policy "camera=(), microphone=(), geolocation=()"
+</IfModule>
+
+# index.html luôn lấy bản mới sau mỗi lần deploy
+<FilesMatch "^index\.html$">
+  <IfModule mod_headers.c>
+    Header set Cache-Control "no-cache"
+  </IfModule>
+</FilesMatch>

@@ -19,6 +19,7 @@ const NewsPage           = lazy(() => import('@/pages/NewsPage'))
 const LeavePage          = lazy(() => import('@/pages/LeavePage'))
 const MiaPaymentPage     = lazy(() => import('@/pages/MiaPaymentPage'))
 const OfficeIncomingPage = lazy(() => import('@/pages/OfficeIncomingPage'))
+const RegulationsPage    = lazy(() => import('@/pages/RegulationsPage'))
 const SecurityPage       = lazy(() => import('@/pages/SecurityPage'))
 const GuardShiftPage     = lazy(() => import('@/pages/GuardShiftPage'))
 const GuardRosterPage    = lazy(() => import('@/pages/GuardRosterPage'))
@@ -44,6 +45,13 @@ const TmsOrdersPage      = lazy(() => import('@/pages/TmsOrdersPage'))
 const TmsDispatchPage    = lazy(() => import('@/pages/TmsDispatchPage'))
 const TmsRepairsPage     = lazy(() => import('@/pages/TmsRepairsPage'))
 const TmsPartsPage       = lazy(() => import('@/pages/TmsPartsPage'))
+const AssetsDashboardPage = lazy(() => import('@/pages/AssetsDashboardPage'))
+const AssetsListPage     = lazy(() => import('@/pages/AssetsListPage'))
+const AssetMovementsPage = lazy(() => import('@/pages/AssetMovementsPage'))
+const AssetInventoryPage = lazy(() => import('@/pages/AssetInventoryPage'))
+const AssetDepreciationPage = lazy(() => import('@/pages/AssetDepreciationPage'))
+const AssetSettingsPage  = lazy(() => import('@/pages/AssetSettingsPage'))
+const AssetScanPage      = lazy(() => import('@/pages/AssetScanPage'))
 const DriverAppPage      = lazy(() => import('@/pages/DriverAppPage'))
 
 function PageFallback() {
@@ -74,6 +82,10 @@ export default function App() {
             {/* v0.46 — app lái xe: giao diện riêng, không sidebar */}
             <Route path="/lai-xe" element={<ProtectedRoute><DriverAppPage /></ProtectedRoute>} />
 
+            {/* v0.51 — quét QR tài sản trên điện thoại (nội dung tem: /ts/<mã>) */}
+            <Route path="/ts" element={<ProtectedRoute><AssetScanPage /></ProtectedRoute>} />
+            <Route path="/ts/:token" element={<ProtectedRoute><AssetScanPage /></ProtectedRoute>} />
+
             <Route element={<ProtectedRoute><Layout /></ProtectedRoute>}>
               <Route index element={<DashboardPage />} />
               <Route path="income"      element={<IncomePage />} />
@@ -85,6 +97,7 @@ export default function App() {
               <Route path="guard-roster" element={<GuardRosterPage />} />
               <Route path="mia-payment" element={<MiaPaymentPage />} />
               <Route path="office/incoming" element={<OfficeIncomingPage />} />
+              <Route path="office/regulations" element={<RegulationsPage />} />
               <Route path="profile"     element={<ProfilePage />} />
               <Route path="tms/catalog" element={<TmsCatalogPage />} />
               <Route path="tms/fleet"   element={<TmsFleetPage />} />
@@ -92,6 +105,12 @@ export default function App() {
               <Route path="tms/dispatch" element={<TmsDispatchPage />} />
               <Route path="tms/repairs" element={<TmsRepairsPage />} />
               <Route path="tms/parts"   element={<TmsPartsPage />} />
+              <Route path="tai-san"      element={<AssetsDashboardPage />} />
+              <Route path="tai-san/list" element={<AssetsListPage />} />
+              <Route path="tai-san/movements" element={<AssetMovementsPage />} />
+              <Route path="tai-san/inventory" element={<AssetInventoryPage />} />
+              <Route path="tai-san/depreciation" element={<AssetDepreciationPage />} />
+              <Route path="tai-san/settings" element={<AssetSettingsPage />} />
               <Route path="payslip"     element={<PayslipPage />} />
               <Route path="attendance"  element={<ProtectedRoute roles={['truong_phong','admin_luong','admin_he_thong']}><AttendancePage /></ProtectedRoute>} />
               <Route path="attendance/daily" element={<ProtectedRoute roles={['truong_phong','admin_luong','admin_he_thong']}><AttendanceDailyPage /></ProtectedRoute>} />

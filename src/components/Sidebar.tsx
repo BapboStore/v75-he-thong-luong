@@ -9,6 +9,7 @@ import { ROLE_LABEL } from '@/lib/types'
 import { GROUPS, TOP_ITEMS, canSeePage } from '@/lib/navigation'
 import { usePageAccess } from '@/contexts/PageAccessContext'
 import { isTmsStaff, useTmsAccess } from '@/lib/tms'
+import { isAssetStaff, useAssetAccess } from '@/lib/assets'
 
 /** Chu kỳ làm mới badge tin nhắn chưa đọc trên menu Trao đổi. */
 const UNREAD_REFRESH_MS = 60_000
@@ -40,13 +41,16 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
   const deptCode = profile?.department?.code ?? null
   const tmsAccess = useTmsAccess(userId, role === 'admin_he_thong')
   const tmsStaff = isTmsStaff(tmsAccess)
+  const assetAccess = useAssetAccess(userId)
+  const assetStaff = isAssetStaff(assetAccess)
+  const assetAny = assetStaff || !!assetAccess?.is_member || !!assetAccess?.is_holder
   const topVisible = TOP_ITEMS.filter(m => canSeePage(m, role, userId, access, deptCode))
   // Chưa tải xong phân quyền trang → chưa hiện nhóm (tránh lộ trang đang khoá)
   const groupsVisible = useMemo(
     () => (ready ? GROUPS : [])
-      .map(g => ({ ...g, items: g.items.filter(i => (!i.tms || tmsStaff) && canSeePage(i, role, userId, access, deptCode)) }))
+      .map(g => ({ ...g, items: g.items.filter(i => (!i.tms || tmsStaff) && (!i.asset || (i.asset === 'any' ? assetAny : assetStaff)) && canSeePage(i, role, userId, access, deptCode)) }))
       .filter(g => g.items.length > 0),
-    [role, userId, access, ready, deptCode, tmsStaff],
+    [role, userId, access, ready, deptCode, tmsStaff, assetStaff, assetAny],
   )
 
   /** Nhóm chứa route đang mở — luôn được bung để người dùng không "mất" mình. */
@@ -161,7 +165,7 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
               {opened && (
                 <div className="mt-0.5 space-y-0.5 border-l ml-[1.15rem] pl-2">
                   {g.items.map(({ to, label, icon: Icon }) => (
-                    <NavLink key={to} to={to} className={({ isActive }) => itemClass(isActive)}>
+                    <NavLink key={to} to={to} end={to === '/tai-san'} className={({ isActive }) => itemClass(isActive)}>
                       <Icon className="h-4 w-4" />
                       <span className="flex-1">{label}</span>
                     </NavLink>

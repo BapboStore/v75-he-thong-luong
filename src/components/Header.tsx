@@ -6,6 +6,8 @@ import { ROLE_LABEL, type ChatMessage } from '@/lib/types'
 import { fetchMyMentions, listUpcomingPromotions, type UpcomingPromotionRow } from '@/lib/api'
 import { Badge } from '@/components/ui/badge'
 import { getStoredTheme, setTheme, type Theme } from '@/lib/theme'
+import { AppSwitcher } from '@/components/AppSwitcher'
+import { usePartyAccess } from '@/lib/partyAccess'
 
 /** Nút chuyển chế độ sáng/tối (B1). */
 function ThemeToggle() {
@@ -205,6 +207,8 @@ export function Header({ onMenuToggle }: HeaderProps) {
   const ref = useRef<HTMLDivElement>(null)
 
   const canManagePromotions = hasRole('admin_luong', 'admin_he_thong')
+  // Module 9: nút chuyển sang Đảng bộ chỉ hiện với đảng viên / cấp ủy / admin
+  const partyAccess = usePartyAccess(profile?.user.id)
 
   useEffect(() => {
     const onClick = (e: MouseEvent) => {
@@ -242,6 +246,8 @@ export function Header({ onMenuToggle }: HeaderProps) {
       </div>
 
       <div className="flex items-center gap-2">
+        {/* Module 9: chuyển sang Cổng thông tin Đảng bộ (/dangbo/) */}
+        <AppSwitcher current="luong" visible={partyAccess} />
         <ThemeToggle />
         <NotificationBell canSeePromotions={canManagePromotions} />
 

@@ -55,6 +55,8 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return
   const url = new URL(req.url)
   if (url.origin !== self.location.origin) return // API Supabase v.v. — không đụng
+  // Module 9: site Đảng bộ ở /dangbo/ là ứng dụng riêng — không cache, không trả app shell lương
+  if (url.pathname === '/dangbo' || url.pathname.startsWith('/dangbo/')) return
 
   event.respondWith(
     fetch(req)

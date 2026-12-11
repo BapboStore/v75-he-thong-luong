@@ -1,0 +1,34 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Site Đảng bộ: chỉ giao diện SÁNG, trang trọng. Đỏ cờ #B91C1C, vàng đồng
+   #D97706, nền #F8FAFC. Token trùng tên với web lương để components/ui dùng chung. */
+@layer base {
+  :root {
+    --background: 210 40% 98%;          /* #F8FAFC */
+    --foreground: 222 47% 11%;
+    --card: 0 0% 100%;
+    --card-foreground: 222 47% 11%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 222 47% 11%;
+    --primary: 0 74% 42%;               /* #B91C1C */
+    --primary-foreground: 0 0% 100%;
+    --secondary: 33 100% 96%;
+    --secondary-foreground: 26 90% 25%;
+    --muted: 210 40% 96%;
+    --muted-foreground: 215 16% 40%;
+    --accent: 33 100% 94%;
+    --accent-foreground: 26 90% 25%;
+    --destructive: 0 84% 50%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 214 32% 89%;
+    --input: 214 32% 85%;
+    --ring: 32 95% 44%;                 /* #D97706 */
+    --radius: 0.5rem;
+    color-scheme: light;
+  }
+
+  * { @apply border-border; }
+  body { @apply bg-background text-foreground antialiased font-sans; }
+}

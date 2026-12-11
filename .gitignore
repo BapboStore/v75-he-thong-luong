@@ -44,3 +44,6 @@ secrets/
 
 # Cau hinh sao luu (chua mat khau DB + service role key)
 .env.backup
+
+# Build site Dang bo (Module 9)
+dist-dangbo

@@ -4,9 +4,9 @@
  * `roles` = vai trò GỐC của trang (giới hạn trên); bảng page_access chỉ thu hẹp.
  */
 import {
-  BarChart3, Banknote, Gift, Briefcase, Building2, CalendarCheck, CalendarClock, CalendarDays, CalendarRange, ClipboardCheck,
+  ArrowLeftRight, BarChart3, Banknote, Boxes, Gift, Briefcase, Building2, CalendarCheck, CalendarClock, CalendarDays, CalendarRange, ClipboardCheck,
   ClipboardList, FileInput, FileText, Hammer, History, Inbox, Layers, LayoutDashboard, LineChart, ListChecks, MapPin, MessagesSquare,
-  Newspaper, Package, Settings, ShieldAlert, ShieldCheck, TrendingUp, Truck, UserCircle2, Users, Wallet, Wrench,
+  Newspaper, Package, PackageSearch, QrCode, ScrollText, Settings, ShieldAlert, ShieldCheck, TrendingDown, TrendingUp, Truck, UserCircle2, Users, Wallet, Wrench,
 } from 'lucide-react'
 import type { UserRole } from '@/lib/types'
 
@@ -25,6 +25,8 @@ export interface MenuItem {
   deptCodes?: string[]
   /** Trang Vận tải (TMS): chỉ hiện với tài khoản có vai trò TMS (tms_user_roles) — Sidebar lọc. */
   tms?: boolean
+  /** Trang Tài sản (Module 10): 'staff' = có vai trò tài sản; 'any' = thêm Tổ kiểm kê, người giữ tài sản — Sidebar lọc. */
+  asset?: 'staff' | 'any'
 }
 
 export interface MenuGroup {
@@ -61,6 +63,7 @@ export const GROUPS: MenuGroup[] = [
     icon: Briefcase,
     items: [
       { to: '/office/incoming', label: 'Văn bản đến', icon: FileInput, roles: ALL_ROLES },
+      { to: '/office/regulations', label: 'Quy trình quy chế', icon: ScrollText, roles: ALL_ROLES },
     ],
   },
   {
@@ -99,6 +102,20 @@ export const GROUPS: MenuGroup[] = [
       { to: '/tms/fleet', label: 'Kỹ thuật xe', icon: Wrench, roles: ALL_ROLES, tms: true },
       { to: '/tms/repairs', label: 'Sửa chữa', icon: Hammer, roles: ALL_ROLES, tms: true },
       { to: '/tms/parts', label: 'Phụ tùng & kho', icon: Package, roles: ALL_ROLES, tms: true },
+    ],
+  },
+  {
+    key: 'asset',
+    label: 'Tài sản',
+    icon: Boxes,
+    items: [
+      { to: '/tai-san', label: 'Tổng quan tài sản', icon: LayoutDashboard, roles: ALL_ROLES, asset: 'staff' },
+      { to: '/tai-san/list', label: 'Sổ tài sản', icon: PackageSearch, roles: ALL_ROLES, asset: 'staff' },
+      { to: '/tai-san/movements', label: 'Biến động', icon: ArrowLeftRight, roles: ALL_ROLES, asset: 'staff' },
+      { to: '/tai-san/inventory', label: 'Kiểm kê', icon: ClipboardCheck, roles: ALL_ROLES, asset: 'staff' },
+      { to: '/tai-san/depreciation', label: 'Hao mòn, khấu hao', icon: TrendingDown, roles: ALL_ROLES, asset: 'staff' },
+      { to: '/ts', label: 'Quét QR, báo hỏng', icon: QrCode, roles: ALL_ROLES, asset: 'any' },
+      { to: '/tai-san/settings', label: 'Phân quyền & loại TS', icon: Settings, roles: ALL_ROLES, asset: 'staff' },
     ],
   },
   {
