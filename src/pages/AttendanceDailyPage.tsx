@@ -20,16 +20,19 @@ import { Label } from '@/components/ui/label'
 import { Select } from '@/components/ui/select'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { useAuth } from '@/contexts/AuthContext'
+import { AttendanceCloseBar } from '@/components/AttendanceCloseBar'
 import { RemoteCheckinReview } from '@/components/RemoteCheckinReview'
 import {
-  listApprovedLeavesInRange, listAttendanceDriver, listAttendanceOffice, listAttendanceSecurity,
+  getAttendanceClose, listApprovedLeavesInRange, listAttendanceDriver, listAttendanceOffice, listAttendanceSecurity,
   listAttendanceTechnician, listCheckins, listDailyAttendance, listDeptHistory, listDepartments, listEmployees,
   listHolidays, refreshDriverMatch, saveDailyAttendance, upsertAttendanceBatch,
+  type AttendanceMonthClose,
 } from '@/lib/api'
+import { codeDef, codesFor, fieldsFor, isRules202611, summarizeMonth } from '@/lib/attendanceRules'
+import { needsClose } from '@/lib/attendanceClose'
 import { buildDeptIndex, employeesOfDeptInMonth, type DeptIndex } from '@/lib/deptHistory'
 import {
-  MONTHLY_FIELDS, autofillSuggestions, codesForKhoi, dayCode, groupCheckins, monthDays,
-  summarizeDaily, weekdayLabel, type DayPresence,
+  autofillSuggestions, groupCheckins, monthDays, weekdayLabel, type DayPresence,
 } from '@/lib/dailyAttendance'
 import { exportTimesheetExcel, printTimesheet, type TimesheetData } from '@/lib/attendancePrint'
 import type { Khoi } from '@/lib/payroll'
@@ -46,6 +49,7 @@ const FIELD_SHORT: Record<string, string> = {
   cong_tg: 'Công', cong_t7cn: 'T7CN', ngoai_gio: 'NG (h)', cong_vd: 'VĐ', le_tet_hoc_phep: 'Phép/Lễ',
   le_tet_di_lam: 'Lễ ĐL', cong_ngay: 'Ca ngày', cong_dem: 'Ca đêm', s600: 'S600', xe_4_7: '4–7',
   xe_16_29: '16–29', cong_mia: 'Mia', nhan_cong: 'NC', cong_cho: 'Chờ', so_km: 'Km',
+  cong_bv: 'BV', phep: 'Trong đó phép', om: 'Ốm', k47_vuot: 'K 4–7 thưởng', k1629_vuot: 'K 16–29 thưởng',
 }
 const TABLE_OF: Record<Khoi, 'attendance_office' | 'attendance_security' | 'attendance_technician' | 'attendance_driver'> = {
   office: 'attendance_office', security: 'attendance_security', technician: 'attendance_technician', driver: 'attendance_driver',
@@ -92,6 +96,7 @@ export default function AttendanceDailyPage() {
   const [holidays, setHolidays] = useState<Map<string, string>>(new Map())
   const [presence, setPresence] = useState<Map<string, DayPresence>>(new Map())
   const [leaves, setLeaves] = useState<Awaited<ReturnType<typeof listApprovedLeavesInRange>>>([])
+  const [close, setClose] = useState<AttendanceMonthClose | null>(null)
   const [mode, setMode] = useState<Mode>('code')
   const [brush, setBrush] = useState<string | null>('X')
   const [loading, setLoading] = useState(false)
@@ -132,15 +137,16 @@ export default function AttendanceDailyPage() {
   const to = days.length ? days[days.length - 1].iso : from
 
   const load = useCallback(async () => {
-    if (!deptId || emps.length === 0) { setCells(new Map()); return }
+    if (!deptId || emps.length === 0) { setCells(new Map()); setDirty(new Set()); setClose(null); return }
     setLoading(true); setError(null)
     try {
       const ids = emps.map(e => e.id)
-      const [rows, hol, chk, lv] = await Promise.all([
+      const [rows, hol, chk, lv, cl] = await Promise.all([
         listDailyAttendance(ids, from, to),
         listHolidays(from, to),
         listCheckins(from, to, ids),
         listApprovedLeavesInRange(ids, from, to),
+        getAttendanceClose(deptId, monthYear),
       ])
       const m = new Map<string, Cell>()
       for (const r of rows) m.set(`${r.employee_id}|${r.ngay}`, { ky_hieu: r.ky_hieu, ngoai_gio: Number(r.ngoai_gio) || 0, so_km: Number(r.so_km) || 0 })
@@ -148,16 +154,23 @@ export default function AttendanceDailyPage() {
       setHolidays(new Map(hol.map(h => [h.ngay, h.ten])))
       setPresence(groupCheckins(chk))
       setLeaves(lv)
+      setClose(cl)
     } catch (e) {
       setError(errMsg(e, 'Không tải được bảng công ngày.'))
     } finally {
       setLoading(false)
     }
-  }, [deptId, emps, from, to])
+  }, [deptId, emps, from, to, monthYear])
 
   useEffect(() => { load() }, [load])
 
+  // Một bên đã xác nhận ⇒ khoá lưới; đủ hai bên ⇒ được tổng hợp sang bảng tháng
+  const locked = !!(close?.unit_at || close?.tchc_at)
+  const closed = !!(close?.unit_at && close?.tchc_at)
+  const canPush = closed || !needsClose(monthYear)
+
   const setCell = (key: string, patch: Partial<Cell>) => {
+    if (locked) return
     setCells(prev => {
       const next = new Map(prev)
       const cur = next.get(key) ?? { ky_hieu: null, ngoai_gio: 0, so_km: 0 }
@@ -205,13 +218,14 @@ export default function AttendanceDailyPage() {
         const c = cells.get(`${e.id}|${d.iso}`)
         return { ngay: d.iso, ky_hieu: c?.ky_hieu ?? null, ngoai_gio: c?.ngoai_gio ?? 0, so_km: c?.so_km ?? 0 }
       })
-      out.set(e.id, summarizeDaily(khoi, list, holidays))
+      out.set(e.id, summarizeMonth(khoi, monthYear, list, holidays))
     }
     return out
-  }, [emps, days, cells, khoi, holidays])
+  }, [emps, days, cells, khoi, holidays, monthYear])
 
   /** Ghi tổng hợp sang bảng công tháng của khối (giữ trạng thái nháp). */
   const pushMonthly = async () => {
+    if (!canPush) { setError('Đơn vị và phòng TCHC phải cùng xác nhận bảng chấm công trước khi tổng hợp.'); return }
     if (!(await save())) return
     setBusy('push'); setError(null); setInfo(null)
     try {
@@ -263,8 +277,8 @@ export default function AttendanceDailyPage() {
     finally { setBusy(null) }
   }
 
-  const codes = codesForKhoi(khoi)
-  const sumFields = MONTHLY_FIELDS[khoi]
+  const codes = codesFor(khoi, monthYear)
+  const sumFields = fieldsFor(khoi, monthYear)
 
   return (
     <div className="space-y-4">
@@ -274,14 +288,14 @@ export default function AttendanceDailyPage() {
             <CalendarRange className="h-6 w-6 text-primary" /> Chấm công theo ngày
           </h1>
           <p className="text-sm text-muted-foreground">
-            Nhân viên điểm danh hợp lệ trên app được tự chấm "X". Sửa/bổ sung: chọn ký hiệu rồi bấm vào ô (bấm tiêu đề ngày để áp cả cột). Chấm xong bấm "Tổng hợp" để chuyển sang bảng công tháng tính lương.
+            Nhân viên điểm danh hợp lệ trên app được tự chấm "X". Sửa/bổ sung: chọn ký hiệu rồi bấm vào ô (bấm tiêu đề ngày để áp cả cột). Chấm xong, đơn vị và phòng TCHC cùng xác nhận, rồi bấm "Tổng hợp" để chuyển sang bảng công tháng tính lương.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" size="sm" onClick={load} disabled={loading}>
             <RotateCw className={cn('mr-1.5 h-4 w-4', loading && 'animate-spin')} /> Tải lại
           </Button>
-          <Button variant="outline" size="sm" onClick={autofill} disabled={loading || !!busy}>
+          <Button variant="outline" size="sm" onClick={autofill} disabled={loading || !!busy || locked}>
             <Wand2 className="mr-1.5 h-4 w-4" /> Tự điền nghỉ phép / lễ
           </Button>
           <Button variant="outline" size="sm" onClick={save} disabled={!!busy || dirty.size === 0}>
@@ -296,7 +310,8 @@ export default function AttendanceDailyPage() {
             title="Tải file Excel theo mẫu C01a-HD để sửa tay rồi in">
             {busy === 'xlsx' ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <FileSpreadsheet className="mr-1.5 h-4 w-4" />} Tải Excel
           </Button>
-          <Button size="sm" onClick={pushMonthly} disabled={!!busy || emps.length === 0}>
+          <Button size="sm" onClick={pushMonthly} disabled={loading || !!busy || emps.length === 0 || !canPush}
+            title={canPush ? undefined : 'Cần đơn vị và phòng TCHC cùng xác nhận trước'}>
             {busy === 'push' ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Sigma className="mr-1.5 h-4 w-4" />}
             Tổng hợp sang bảng công tháng
           </Button>
@@ -336,9 +351,14 @@ export default function AttendanceDailyPage() {
       {error && <Alert variant="destructive"><AlertTitle>Lỗi</AlertTitle><AlertDescription>{error}</AlertDescription></Alert>}
       {info && <Alert variant="success"><AlertDescription>{info}</AlertDescription></Alert>}
 
+      {deptId && emps.length > 0 && !loading && (
+        <AttendanceCloseBar deptId={deptId} monthYear={monthYear} close={close} role={role} userId={profile?.user.id}
+          dirty={dirty.size > 0} onChanged={load} onError={setError} />
+      )}
+
       <RemoteCheckinReview employeeIds={emps.map(e => e.id)} onDecided={load} hideWhenEmpty />
 
-      {mode === 'code' && (
+      {mode === 'code' && !locked && (
         <div className="flex flex-wrap items-center gap-1.5 rounded-md border bg-card p-2">
           {codes.map(c => (
             <button
@@ -408,7 +428,7 @@ export default function AttendanceDailyPage() {
                     const key = `${e.id}|${d.iso}`
                     const c = cells.get(key)
                     const p = presence.get(key)
-                    const def = dayCode(c?.ky_hieu)
+                    const def = codeDef(c?.ky_hieu)
                     const tip = [
                       d.holiday ? `Lễ: ${d.holiday}` : '',
                       p ? `Điểm danh: ${fmtTime(p.first)}${p.last && p.last !== p.first ? ` → ${fmtTime(p.last)}` : ''}${p.valid ? '' : ' (ngoài phạm vi)'}` : '',
@@ -436,7 +456,7 @@ export default function AttendanceDailyPage() {
                           </button>
                         ) : (
                           <input
-                            type="number" min={0} step={mode === 'ngoai_gio' ? 0.5 : 1}
+                            type="number" min={0} disabled={locked} step={mode === 'ngoai_gio' ? 0.5 : 1}
                             value={(mode === 'ngoai_gio' ? c?.ngoai_gio : c?.so_km) || ''}
                             onChange={ev => setCell(key, { [mode]: Number(ev.target.value) || 0 } as Partial<Cell>)}
                             className="h-full w-full bg-transparent text-center outline-none [appearance:textfield] focus:bg-primary/10"
@@ -470,8 +490,14 @@ export default function AttendanceDailyPage() {
       </div>
 
       <p className="text-xs text-muted-foreground">
-        Quy tắc tổng hợp: ký hiệu đi làm vào <strong>Thứ 7/CN</strong> tính "T7CN", vào <strong>ngày lễ</strong> tính "Lễ đi làm";
-        P/L/H/R tính "Phép/Lễ" (hưởng lương); Ô/TS/KL/V không tính lương. Ngày lễ do quản trị khai báo ở Cài đặt → Điểm danh & ngày lễ.
+        {isRules202611(monthYear) ? (
+          <>Quy tắc tổng hợp từ 11/2026: đi làm <strong>ngày lễ</strong> hưởng đủ công ngày đó và thêm 1 công "Lễ ĐL". <strong>Thứ 7/CN</strong> tính "T7CN"
+            với văn phòng, trạm và bảo vệ không đi ca đêm; lái xe và bảo vệ đi ca giữ nguyên cột công. P/L/H/R hưởng lương; Ô/TS/KL/V/NB không tính lương. </>
+        ) : (
+          <>Quy tắc tổng hợp: ký hiệu đi làm vào <strong>Thứ 7/CN</strong> tính "T7CN", vào <strong>ngày lễ</strong> tính "Lễ đi làm";
+            P/L/H/R tính "Phép/Lễ" (hưởng lương); Ô/TS/KL/V không tính lương. </>
+        )}
+        Ngày lễ do quản trị khai báo ở Cài đặt → Điểm danh & ngày lễ.
       </p>
     </div>
   )

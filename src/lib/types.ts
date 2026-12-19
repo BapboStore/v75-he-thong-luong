@@ -209,6 +209,9 @@ export interface AttendanceOffice {
   cong_vd: number
   le_tet_hoc_phep: number
   le_tet_di_lam: number
+  // Migration 066 — dùng từ 11/2026
+  phep?: number
+  om?: number
   status: AttendanceStatus
   ghi_chu: string | null
 }
@@ -224,6 +227,8 @@ export interface AttendanceSecurity {
   ngoai_gio: number
   le_tet_di_lam: number
   le_tet_hoc_phep: number
+  phep?: number
+  om?: number
   status: AttendanceStatus
   ghi_chu: string | null
 }
@@ -238,6 +243,9 @@ export interface AttendanceTechnician {
   ngoai_gio: number
   le_tet_di_lam: number
   le_tet_hoc_phep: number
+  cong_vd?: number
+  phep?: number
+  om?: number
   status: AttendanceStatus
   ghi_chu: string | null
 }
@@ -328,6 +336,12 @@ export interface AttendanceDriver {
   ngoai_gio: number
   le_tet_di_lam: number
   le_tet_hoc_phep: number
+  cong_bv?: number
+  cong_tg?: number
+  k47_vuot?: number
+  k1629_vuot?: number
+  phep?: number
+  om?: number
   status: AttendanceStatus
   is_matched: boolean
   ghi_chu: string | null

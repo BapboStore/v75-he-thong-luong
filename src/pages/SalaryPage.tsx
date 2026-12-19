@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import {
   AlertTriangle, BarChart3, Calculator, CheckCircle2, Download, FileSpreadsheet, Pencil, RotateCcw, Save, Send, Trash2, XCircle,
 } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import { exportSalaryToExcel } from '@/lib/excel'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -17,10 +18,14 @@ import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from '@/components/ui/dialog'
 import {
-  deleteSalaryRecords, getActiveSalaryConfig, listAttendanceDriver, listAttendanceOffice,
+  deleteSalaryRecords, getActiveSalaryConfig, getAttendanceClose, listDailyAttendance, listHolidays, listAttendanceDriver, listAttendanceOffice,
   listAttendanceSecurity, listAttendanceTechnician, listDeptHistory, listDepartments, listEmployees,
   listSalaryGrades, listSalaryRecords, setSalaryRecordsStatus, upsertSalaryRecords,
 } from '@/lib/api'
+import { diffMonthly, needsClose } from '@/lib/attendanceClose'
+import { summarizeMonth } from '@/lib/attendanceRules'
+import { monthDays } from '@/lib/dailyAttendance'
+import { computePayrollForMonth, type PayrollAdjustments2 } from '@/lib/payroll202611'
 import { buildDeptIndex, deptOfMonth, employeesOfDeptInMonth, type DeptIndex } from '@/lib/deptHistory'
 import { useAuth } from '@/contexts/AuthContext'
 import { fmtVND } from '@/lib/utils'
@@ -31,10 +36,10 @@ import {
   type SalaryGrade, type SalaryRecord, type SalaryRecordStatus,
 } from '@/lib/types'
 import {
-  computePayroll, defaultKhoi, type Khoi, type PayrollAdjustments, type PayrollRecord,
+  NGACH_HD235, defaultKhoi, type Khoi, type PayrollRecord,
 } from '@/lib/payroll'
 
-interface AdjMap { [employeeId: string]: PayrollAdjustments }
+interface AdjMap { [employeeId: string]: PayrollAdjustments2 }
 
 /** Trích message từ Error hoặc PostgrestError (không phải instanceof Error). */
 function extractMsg(e: unknown, fallback: string): string {
@@ -75,6 +80,7 @@ export default function SalaryPage() {
   const [grades, setGrades] = useState<SalaryGrade[]>([])
   const [config, setConfig] = useState<SalaryConfig | null>(null)
   const [records, setRecords] = useState<SalaryRecord[]>([])
+  const [closed, setClosed] = useState(false)
   const [prevRecords, setPrevRecords] = useState<SalaryRecord[]>([])
 
   const [deptId, setDeptId] = useState<string>('')
@@ -134,7 +140,7 @@ export default function SalaryPage() {
     if (!d) return
     if (d.salary_type === 'hanh_chinh') setKhoi('office')
     else if (d.salary_type === 'lai_xe') setKhoi('driver')
-    else setKhoi(prev => (prev === 'security' || prev === 'technician') ? prev : 'security')
+    else setKhoi(/BV|BAO/i.test(d.code) ? 'security' : 'technician')
   }, [deptId, departments])
 
   // Reload config + records mỗi khi đổi tháng / phòng
@@ -142,19 +148,21 @@ export default function SalaryPage() {
     if (!deptId || !monthYear) return
     setError(null); setInfo(null); setBusy(true)
     try {
-      const [cfg, recs, prevRecs] = await Promise.all([
+      const [cfg, recs, prevRecs, cl] = await Promise.all([
         getActiveSalaryConfig(monthYear),
         listSalaryRecords(deptId, monthYear),
         // Tháng liền trước — dùng phát hiện biến động bất thường (C2)
         listSalaryRecords(deptId, prevMonthOf(monthYear)).catch(() => [] as SalaryRecord[]),
+        needsClose(monthYear) ? getAttendanceClose(deptId, monthYear) : Promise.resolve(null),
       ])
       setConfig(cfg)
       setRecords(recs)
       setPrevRecords(prevRecs)
+      setClosed(!needsClose(monthYear) || !!(cl?.unit_at && cl?.tchc_at))
       // Khôi phục adjustments từ raw_data nếu có
       const m: AdjMap = {}
       for (const r of recs) {
-        const raw = r.raw_data as { adjustments?: PayrollAdjustments } | null
+        const raw = r.raw_data as { adjustments?: PayrollAdjustments2 } | null
         if (raw?.adjustments) m[r.employee_id] = raw.adjustments
       }
       setAdj(m)
@@ -233,7 +241,7 @@ export default function SalaryPage() {
         attendance = arr.find(a => a.employee_id === emp.id && a.source === 'admin_luong') ?? null
       }
     } catch { /* attendance giữ null */ }
-    return computePayroll({
+    return computePayrollForMonth({
       employee: emp,
       department: departments.find(d => d.id === (deptOfMonth(deptIndex, emp, monthYear) ?? deptId)) ?? null,
       config,
@@ -251,9 +259,7 @@ export default function SalaryPage() {
     if (!canCalc) return
     if (!config) { setError('Chưa có cấu hình lương cho tháng này.'); return }
     if (empOfDept.length === 0) { setError('Phòng ban chưa có nhân viên đang làm việc.'); return }
-    if (!confirm(asPending
-      ? `Tính lương + GỬI DUYỆT cho ${empOfDept.length} nhân viên tháng ${monthYear}?`
-      : `Tính lương (lưu nháp) cho ${empOfDept.length} nhân viên tháng ${monthYear}?`)) return
+    if (!closed) { setError('Bảng chấm công tháng này chưa được đơn vị và phòng TCHC cùng chốt.'); return }
 
     setBusy(true); setError(null); setInfo(null)
     try {
@@ -270,6 +276,29 @@ export default function SalaryPage() {
         khoiUse === 'driver'    ? listAttendanceDriver(deptId, monthYear)     : Promise.resolve([] as AttendanceDriver[]),
       ])
 
+      // Bảng công tháng phải có đủ người và khớp BCC đã chốt
+      let warn = ''
+      if (needsClose(monthYear)) {
+        const days = monthDays(monthYear, new Map())
+        const [from, to] = [days[0].iso, days[days.length - 1].iso]
+        const [daily, hol] = await Promise.all([listDailyAttendance(empOfDept.map(e => e.id), from, to), listHolidays(from, to)])
+        const holidays = new Map(hol.map(h => [h.ngay, h.ten]))
+        const monthly = [...off, ...sec, ...tec, ...drv.filter(a => a.source === 'admin_luong')]
+        const missing: string[] = [], differ: string[] = []
+        for (const emp of empOfDept) {
+          const m = monthly.find(a => a.employee_id === emp.id)
+          if (!m) { missing.push(emp.ho_ten); continue }
+          const s = summarizeMonth(khoiUse, monthYear, daily.filter(x => x.employee_id === emp.id), holidays)
+          if (diffMonthly(khoiUse, monthYear, s, m as unknown as Record<string, unknown>).length) differ.push(emp.ho_ten)
+        }
+        if (missing.length) {
+          setError(`Chưa tổng hợp công tháng cho: ${missing.join(', ')}. Mở "Chấm công theo ngày" và bấm "Tổng hợp sang bảng công tháng".`)
+          return
+        }
+        if (differ.length) warn = `\n\nLƯU Ý: bảng công tháng khác BCC đã chốt ở: ${differ.join(', ')}.`
+      }
+      if (!confirm(`${asPending ? 'Tính lương + GỬI DUYỆT' : 'Tính lương (lưu nháp)'} cho ${empOfDept.length} nhân viên tháng ${monthYear}?${warn}`)) return
+
       const recs: Array<Partial<SalaryRecord> & { employee_id: string; month_year: string; department_id: string }> = []
       let skipped = 0
       for (const emp of empOfDept) {
@@ -284,7 +313,7 @@ export default function SalaryPage() {
         else if (khoiUse === 'technician') attendance = tec.find(a => a.employee_id === emp.id) ?? null
         else                              attendance = drv.find(a => a.employee_id === emp.id && a.source === 'admin_luong') ?? null
 
-        const r = computePayroll({
+        const r = computePayrollForMonth({
           employee: emp,
           department: dept,
           config,
@@ -429,11 +458,21 @@ export default function SalaryPage() {
         </Alert>
       )}
 
+      {!busy && !closed && deptId && (
+        <Alert variant="warning">
+          <AlertTitle>Chưa chốt bảng chấm công</AlertTitle>
+          <AlertDescription>
+            Đơn vị và phòng TCHC phải cùng xác nhận bảng chấm công tháng {monthYear} thì mới tính lương được.{' '}
+            <Link to="/attendance/daily" className="font-medium underline">Mở chấm công theo ngày</Link>
+          </AlertDescription>
+        </Alert>
+      )}
+
       <div className="flex flex-wrap gap-2">
-        <Button onClick={() => calcAndSaveAll(false)} disabled={busy || !canCalc || !config}>
+        <Button onClick={() => calcAndSaveAll(false)} disabled={busy || !canCalc || !config || !closed}>
           <Calculator className="h-4 w-4 mr-1" /> Tính + Lưu nháp
         </Button>
-        <Button onClick={() => calcAndSaveAll(true)} disabled={busy || !canCalc || !config} variant="secondary">
+        <Button onClick={() => calcAndSaveAll(true)} disabled={busy || !canCalc || !config || !closed} variant="secondary">
           <Send className="h-4 w-4 mr-1" /> Tính + Gửi duyệt
         </Button>
         <Button onClick={approveAllPending} disabled={busy || !canApprove} variant="default">
@@ -602,6 +641,7 @@ export default function SalaryPage() {
         <AdjustmentDialog
           emp={editEmp}
           value={adj[editEmp.id] ?? {}}
+          showHoTro={needsClose(monthYear) && khoi !== 'driver' && editEmp.ngach_code === NGACH_HD235}
           onClose={() => setEditEmp(null)}
           onSave={(v) => {
             setAdj(prev => ({ ...prev, [editEmp.id]: v }))
@@ -676,13 +716,15 @@ export default function SalaryPage() {
 // =============================================================
 interface AdjDialogProps {
   emp: EmployeeFull
-  value: PayrollAdjustments
+  value: PayrollAdjustments2
+  /** Bảo vệ / trạm hưởng thêm lượt hỗ trợ, trực kỹ thuật (từ 11/2026). */
+  showHoTro: boolean
   onClose: () => void
-  onSave: (v: PayrollAdjustments) => void
+  onSave: (v: PayrollAdjustments2) => void
   preview: () => Promise<PayrollRecord | null>
 }
-function AdjustmentDialog({ emp, value, onClose, onSave, preview }: AdjDialogProps) {
-  const [v, setV] = useState<PayrollAdjustments>(value)
+function AdjustmentDialog({ emp, value, showHoTro, onClose, onSave, preview }: AdjDialogProps) {
+  const [v, setV] = useState<PayrollAdjustments2>(value)
   const [pv, setPv] = useState<PayrollRecord | null>(null)
   const [loading, setLoading] = useState(false)
 
@@ -695,8 +737,8 @@ function AdjustmentDialog({ emp, value, onClose, onSave, preview }: AdjDialogPro
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [v])
 
-  const N = (k: keyof PayrollAdjustments) => Number(v[k] ?? 0)
-  const set = (k: keyof PayrollAdjustments, n: number) => setV(prev => ({ ...prev, [k]: n }))
+  const N = (k: keyof PayrollAdjustments2) => Number(v[k] ?? 0)
+  const set = (k: keyof PayrollAdjustments2, n: number) => setV(prev => ({ ...prev, [k]: n }))
 
   return (
     <Dialog open onOpenChange={(o) => { if (!o) onClose() }}>
@@ -752,6 +794,12 @@ function AdjustmentDialog({ emp, value, onClose, onSave, preview }: AdjDialogPro
               onChange={e => set('so_ngay_an_trua', Number(e.target.value || 0))}
               placeholder="Bỏ trống = lấy theo công thực tế" />
           </div>
+          {showHoTro && (
+            <div className="space-y-2">
+              <Label>Lượt hỗ trợ nhiệm vụ / trực kỹ thuật</Label>
+              <Input type="number" min={0} value={N('ho_tro')} onChange={e => set('ho_tro', Number(e.target.value || 0))} />
+            </div>
+          )}
           <div className="space-y-2 md:col-span-3">
             <Label>Phần lương không chịu thuế tách riêng (KCT)</Label>
             <Input type="number" min={0} value={N('tien_luong_kct')} onChange={e => set('tien_luong_kct', Number(e.target.value || 0))} />

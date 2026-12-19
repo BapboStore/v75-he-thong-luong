@@ -34,6 +34,7 @@ const AttendanceDailyPage    = lazy(() => import('@/pages/AttendanceDailyPage'))
 const AttendanceSettingsPage = lazy(() => import('@/pages/AttendanceSettingsPage'))
 const PermissionsPage    = lazy(() => import('@/pages/PermissionsPage'))
 const SalaryPage         = lazy(() => import('@/pages/SalaryPage'))
+const SalaryPrintPage    = lazy(() => import('@/pages/SalaryPrintPage'))
 const PayslipPage        = lazy(() => import('@/pages/PayslipPage'))
 const LogsPage           = lazy(() => import('@/pages/LogsPage'))
 const PromotionsPage     = lazy(() => import('@/pages/PromotionsPage'))
@@ -116,6 +117,7 @@ export default function App() {
               <Route path="attendance/daily" element={<ProtectedRoute roles={['truong_phong','admin_luong','admin_he_thong']}><AttendanceDailyPage /></ProtectedRoute>} />
               <Route path="attendance/settings" element={<ProtectedRoute roles={['admin_luong','admin_he_thong']}><AttendanceSettingsPage /></ProtectedRoute>} />
               <Route path="salary"      element={<ProtectedRoute roles={['truong_phong','admin_luong','admin_he_thong']}><SalaryPage /></ProtectedRoute>} />
+              <Route path="salary-print" element={<ProtectedRoute roles={['admin_luong','admin_he_thong']}><SalaryPrintPage /></ProtectedRoute>} />
               <Route path="approvals"   element={<ProtectedRoute roles={['admin_luong','admin_he_thong']}><ApprovalsPage /></ProtectedRoute>} />
               <Route path="security"    element={<ProtectedRoute roles={['admin_he_thong']}><SecurityPage /></ProtectedRoute>} />
               <Route path="employees"   element={<ProtectedRoute roles={['admin_luong','admin_he_thong']}><EmployeesPage /></ProtectedRoute>} />

@@ -6,7 +6,7 @@
 import {
   ArrowLeftRight, BarChart3, Banknote, Boxes, Gift, Briefcase, Building2, CalendarCheck, CalendarClock, CalendarDays, CalendarRange, ClipboardCheck,
   ClipboardList, FileInput, FileText, Hammer, History, Inbox, Layers, LayoutDashboard, LineChart, ListChecks, MapPin, MessagesSquare,
-  Newspaper, Package, PackageSearch, QrCode, ScrollText, Settings, ShieldAlert, ShieldCheck, TrendingDown, TrendingUp, Truck, UserCircle2, Users, Wallet, Wrench,
+  Newspaper, Package, PackageSearch, Printer, QrCode, ScrollText, Settings, ShieldAlert, ShieldCheck, TrendingDown, TrendingUp, Truck, UserCircle2, Users, Wallet, Wrench,
 } from 'lucide-react'
 import type { UserRole } from '@/lib/types'
 
@@ -74,6 +74,7 @@ export const GROUPS: MenuGroup[] = [
       { to: '/attendance/daily', label: 'Chấm công theo ngày', icon: CalendarRange, roles: ['truong_phong','admin_luong','admin_he_thong'] },
       { to: '/attendance', label: 'Tổng hợp công',       icon: ClipboardCheck, roles: ['truong_phong','admin_luong','admin_he_thong'] },
       { to: '/salary',     label: 'Bảng lương',          icon: BarChart3,      roles: ['truong_phong','admin_luong','admin_he_thong'] },
+      { to: '/salary-print', label: 'In thanh toán lương', icon: Printer, roles: ['admin_luong','admin_he_thong'] },
       { to: '/approvals',  label: 'Chờ duyệt',           icon: Inbox,          roles: ['admin_luong','admin_he_thong'] },
       { to: '/promotions', label: 'Nâng bậc TNVK',       icon: TrendingUp,     roles: ['admin_luong','admin_he_thong'] },
       { to: '/bonus',      label: 'Danh sách chi thưởng', icon: Gift,          roles: ['admin_luong','admin_he_thong'] },

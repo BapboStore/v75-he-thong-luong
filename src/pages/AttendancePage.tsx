@@ -1,3 +1,4 @@
+import { fieldsFor, isRules202611 } from '@/lib/attendanceRules'
 import { useEffect, useMemo, useState } from 'react'
 import { ClipboardCheck, Lock, Save, Send, Trash2, Truck } from 'lucide-react'
 import { TableRowSkeleton } from '@/components/ui/skeleton'
@@ -43,6 +44,8 @@ interface CommonRow {
   month_year: string
   status: AttendanceStatus
   ghi_chu: string | null
+  // Migration 066 — dùng từ 11/2026
+  phep?: number; om?: number;
 }
 
 interface OfficeRow extends CommonRow {
@@ -54,16 +57,29 @@ interface SecurityRow extends CommonRow {
   ngoai_gio: number; le_tet_di_lam: number; le_tet_hoc_phep: number;
 }
 interface TechnicianRow extends CommonRow {
+  cong_vd?: number;
   cong_tg: number; cong_t7cn: number; ngoai_gio: number;
   le_tet_di_lam: number; le_tet_hoc_phep: number;
 }
 interface DriverRow extends CommonRow {
+  cong_bv?: number; cong_tg?: number; k47_vuot?: number; k1629_vuot?: number;
   source: DriverSource;
   s600: number; xe_4_7: number; xe_16_29: number;
   cong_mia: number; nhan_cong: number; cong_cho: number;
   so_km: number; cong_t7cn: number; ngoai_gio: number;
   le_tet_di_lam: number; le_tet_hoc_phep: number;
   is_matched: boolean;
+}
+
+/** Nhãn chỉ tiêu chỉ có từ 11/2026. */
+const NEW_LABEL: Record<string, string> = {
+  cong_tg: 'Công TG', cong_vd: 'Công VĐ', cong_bv: 'Công bảo vệ', phep: 'Trong đó phép', om: 'Ốm',
+  k47_vuot: 'K 4–7 thưởng', k1629_vuot: 'K 16–29 thưởng',
+}
+/** Cột của bảng công theo tháng: từ 11/2026 dùng bộ chỉ tiêu mới, tháng cũ giữ nguyên. */
+function monthFields<T extends { key: PropertyKey; label: string }>(khoi: Khoi, monthYear: string, old: T[]): T[] {
+  if (!isRules202611(monthYear)) return old
+  return fieldsFor(khoi, monthYear).map(key => old.find(f => f.key === key) ?? ({ key, label: NEW_LABEL[key] ?? key } as T))
 }
 
 function thisMonth(): string {
@@ -314,6 +330,7 @@ function buildBlankOfficeRow(emp: EmployeeFull, deptId: string, monthYear: strin
 
 function OfficeGrid({ deptId, monthYear, employees, canEdit, canUnlock, onError, onInfo }: SubProps) {
   const [rows, setRows] = useState<Record<string, OfficeRow>>({})
+  const fields = monthFields('office', monthYear, OFFICE_FIELDS)
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
 
@@ -410,15 +427,15 @@ function OfficeGrid({ deptId, monthYear, employees, canEdit, canUnlock, onError,
         <TableHeader>
           <TableRow>
             <TableHead>Nhân viên</TableHead>
-            {OFFICE_FIELDS.map(f => <TableHead key={f.key} className="text-right">{f.label}</TableHead>)}
+            {fields.map(f => <TableHead key={f.key} className="text-right">{f.label}</TableHead>)}
             <TableHead>Trạng thái</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
           {loading ? (
-            <TableRowSkeleton cols={OFFICE_FIELDS.length + 2} rows={5} />
+            <TableRowSkeleton cols={fields.length + 2} rows={5} />
           ) : employees.length === 0 ? (
-            <TableEmpty colSpan={OFFICE_FIELDS.length + 2}>Phòng ban chưa có nhân viên đang làm việc.</TableEmpty>
+            <TableEmpty colSpan={fields.length + 2}>Phòng ban chưa có nhân viên đang làm việc.</TableEmpty>
           ) : employees.map(emp => {
             const r = rows[emp.id]
             if (!r) return null
@@ -429,11 +446,11 @@ function OfficeGrid({ deptId, monthYear, employees, canEdit, canUnlock, onError,
                   <div>{emp.ho_ten}</div>
                   <div className="text-xs text-muted-foreground font-mono">{emp.cccd}</div>
                 </TableCell>
-                {OFFICE_FIELDS.map(f => (
+                {fields.map(f => (
                   <TableCell key={f.key} className="text-right">
                     <Input
                       type="number" step="0.5" min={0} disabled={locked}
-                      value={r[f.key] as number}
+                      value={(r[f.key] as number | null | undefined) ?? 0}
                       onChange={e => update(emp.id, { [f.key]: Number(e.target.value || 0) } as Partial<OfficeRow>)}
                       className="h-8 w-20 text-right ml-auto"
                     />
@@ -473,6 +490,7 @@ function buildBlankSecurityRow(emp: EmployeeFull, deptId: string, monthYear: str
 
 function SecurityGrid({ deptId, monthYear, employees, canEdit, canUnlock, onError, onInfo }: SubProps) {
   const [rows, setRows] = useState<Record<string, SecurityRow>>({})
+  const fields = monthFields('security', monthYear, SECURITY_FIELDS)
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
 
@@ -549,15 +567,15 @@ function SecurityGrid({ deptId, monthYear, employees, canEdit, canUnlock, onErro
         <TableHeader>
           <TableRow>
             <TableHead>Nhân viên</TableHead>
-            {SECURITY_FIELDS.map(f => <TableHead key={f.key} className="text-right">{f.label}</TableHead>)}
+            {fields.map(f => <TableHead key={f.key} className="text-right">{f.label}</TableHead>)}
             <TableHead>Trạng thái</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
           {loading ? (
-            <TableRowSkeleton cols={SECURITY_FIELDS.length + 2} rows={5} />
+            <TableRowSkeleton cols={fields.length + 2} rows={5} />
           ) : employees.length === 0 ? (
-            <TableEmpty colSpan={SECURITY_FIELDS.length + 2} />
+            <TableEmpty colSpan={fields.length + 2} />
           ) : employees.map(emp => {
             const r = rows[emp.id]; if (!r) return null
             const locked = r.status === 'locked' || !canEdit
@@ -567,10 +585,10 @@ function SecurityGrid({ deptId, monthYear, employees, canEdit, canUnlock, onErro
                   <div>{emp.ho_ten}</div>
                   <div className="text-xs text-muted-foreground font-mono">{emp.cccd}</div>
                 </TableCell>
-                {SECURITY_FIELDS.map(f => (
+                {fields.map(f => (
                   <TableCell key={f.key} className="text-right">
                     <Input type="number" step="0.5" min={0} disabled={locked}
-                      value={r[f.key] as number}
+                      value={(r[f.key] as number | null | undefined) ?? 0}
                       onChange={e => update(emp.id, { [f.key]: Number(e.target.value || 0) } as Partial<SecurityRow>)}
                       className="h-8 w-20 text-right ml-auto" />
                   </TableCell>
@@ -608,6 +626,7 @@ function buildBlankTechRow(emp: EmployeeFull, deptId: string, monthYear: string)
 
 function TechnicianGrid({ deptId, monthYear, employees, canEdit, canUnlock, onError, onInfo }: SubProps) {
   const [rows, setRows] = useState<Record<string, TechnicianRow>>({})
+  const fields = monthFields('technician', monthYear, TECH_FIELDS)
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
 
@@ -678,15 +697,15 @@ function TechnicianGrid({ deptId, monthYear, employees, canEdit, canUnlock, onEr
         <TableHeader>
           <TableRow>
             <TableHead>Nhân viên</TableHead>
-            {TECH_FIELDS.map(f => <TableHead key={f.key} className="text-right">{f.label}</TableHead>)}
+            {fields.map(f => <TableHead key={f.key} className="text-right">{f.label}</TableHead>)}
             <TableHead>Trạng thái</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
           {loading ? (
-            <TableRowSkeleton cols={TECH_FIELDS.length + 2} rows={5} />
+            <TableRowSkeleton cols={fields.length + 2} rows={5} />
           ) : employees.length === 0 ? (
-            <TableEmpty colSpan={TECH_FIELDS.length + 2} />
+            <TableEmpty colSpan={fields.length + 2} />
           ) : employees.map(emp => {
             const r = rows[emp.id]; if (!r) return null
             const locked = r.status === 'locked' || !canEdit
@@ -696,10 +715,10 @@ function TechnicianGrid({ deptId, monthYear, employees, canEdit, canUnlock, onEr
                   <div>{emp.ho_ten}</div>
                   <div className="text-xs text-muted-foreground font-mono">{emp.cccd}</div>
                 </TableCell>
-                {TECH_FIELDS.map(f => (
+                {fields.map(f => (
                   <TableCell key={f.key} className="text-right">
                     <Input type="number" step="0.5" min={0} disabled={locked}
-                      value={r[f.key] as number}
+                      value={(r[f.key] as number | null | undefined) ?? 0}
                       onChange={e => update(emp.id, { [f.key]: Number(e.target.value || 0) } as Partial<TechnicianRow>)}
                       className="h-8 w-20 text-right ml-auto" />
                   </TableCell>
@@ -746,6 +765,7 @@ function DriverGrid({
 }: DriverProps) {
   // Mỗi nhân viên có 2 dòng: source = truong_phong | admin_luong
   const [rows, setRows] = useState<Record<string, { tp: DriverRow; al: DriverRow }>>({})
+  const fields = monthFields('driver', monthYear, DRIVER_FIELDS)
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
 
@@ -884,16 +904,16 @@ function DriverGrid({
           <TableRow>
             <TableHead>Nhân viên</TableHead>
             <TableHead>Nguồn</TableHead>
-            {DRIVER_FIELDS.map(f => <TableHead key={f.key} className="text-right">{f.label}</TableHead>)}
+            {fields.map(f => <TableHead key={f.key} className="text-right">{f.label}</TableHead>)}
             <TableHead>Khớp</TableHead>
             <TableHead>Trạng thái</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
           {loading ? (
-            <TableRowSkeleton cols={DRIVER_FIELDS.length + 4} rows={5} />
+            <TableRowSkeleton cols={fields.length + 4} rows={5} />
           ) : employees.length === 0 ? (
-            <TableEmpty colSpan={DRIVER_FIELDS.length + 4} />
+            <TableEmpty colSpan={fields.length + 4} />
           ) : employees.flatMap(emp => {
             const slot = rows[emp.id]; if (!slot) return []
             const renderRow = (src: DriverSource, r: DriverRow) => {
@@ -911,14 +931,14 @@ function DriverGrid({
                       {src === 'truong_phong' ? 'TP' : 'AL'}
                     </Badge>
                   </TableCell>
-                  {DRIVER_FIELDS.map(f => (
+                  {fields.map(f => (
                     <TableCell key={f.key} className="text-right">
                       <Input
                         type="number"
                         step={f.step ?? '0.5'}
                         min={0}
                         disabled={!editableThis}
-                        value={r[f.key] as number}
+                        value={(r[f.key] as number | null | undefined) ?? 0}
                         onChange={e => update(emp.id, src, { [f.key]: Number(e.target.value || 0) } as Partial<DriverRow>)}
                         className="h-8 w-20 text-right ml-auto"
                       />

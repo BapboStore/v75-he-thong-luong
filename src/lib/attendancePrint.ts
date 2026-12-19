@@ -8,10 +8,11 @@
  *
  * Quy ra công (hàm thuần `quyRaCong`, có test):
  *   - Lương thời gian = ngày đi làm (trừ ca đêm Đ) + nghỉ hưởng lương (P, L, H, R)
- *   - Ca đêm          = số ô Đ
+ *   - Ca đêm          = số ô Đ + xĐ (xĐ tính cả công ngày)
  *   - BHXH            = ốm Ô + thai sản TS
  */
-import { DAY_CODES, dayCode, type MonthDay } from '@/lib/dailyAttendance'
+import { codeDef, legendFor } from '@/lib/attendanceRules'
+import type { MonthDay } from '@/lib/dailyAttendance'
 import { ORG, PRINT_HEADER } from '@/lib/org'
 import { escapeHtml, printHtml } from '@/lib/printDoc'
 
@@ -34,9 +35,10 @@ const BHXH = new Set(['Ô', 'TS'])
 export function quyRaCong(codes: (string | null)[]): { tg: number; dem: number; bhxh: number } {
   let tg = 0, dem = 0, bhxh = 0
   for (const c of codes) {
-    const d = dayCode(c)
+    const d = codeDef(c)
     if (!d) continue
-    if (d.code === 'Đ') dem += d.value
+    if (d.code === 'xĐ') { tg += d.value; dem += d.value }
+    else if (d.code === 'Đ') dem += d.value
     else if (BHXH.has(d.code)) bhxh += d.value
     else if (d.work || d.field.office === 'le_tet_hoc_phep') tg += d.value
   }
@@ -80,7 +82,7 @@ export function buildTimesheetHtml(d: TimesheetData): string {
       dayCells.map((md, k) => `<td class="${cls(md)}">${md ? escapeHtml(r.codes[k] ?? '') : ''}</td>`).join('')
     }<td>${fmtN(q.tg)}</td><td>${fmtN(q.dem)}</td><td>${fmtN(q.bhxh)}</td></tr>`
   }).join('')
-  const legend = DAY_CODES.map(c => `<div>- ${escapeHtml(c.label)}: <b>${escapeHtml(c.code)}</b></div>`).join('')
+  const legend = legendFor(d.monthYear).map(c => `<div>- ${escapeHtml(c.label)}: <b>${escapeHtml(c.code)}</b></div>`).join('')
   const r2 = (n: number) => fmtN(Math.round(n * 100) / 100)
 
   return `<div class="ts">
@@ -191,7 +193,7 @@ export async function exportTimesheetExcel(d: TimesheetData): Promise<void> {
 
   const lg = sg + 7
   put(lg, 2, 'Ký hiệu chấm công:', font({ size: 8 }), 'left')
-  DAY_CODES.forEach((c, i) => {
+  legendFor(d.monthYear).forEach((c, i) => {
     const col = [2, 12, 22, 31][i % 4]
     const row = lg + 1 + Math.floor(i / 4)
     ws.mergeCells(row, col, row, col + 8)

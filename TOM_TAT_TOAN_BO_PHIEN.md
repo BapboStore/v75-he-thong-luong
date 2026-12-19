@@ -384,3 +384,20 @@ CLAUDE.md                     Thông tin nhạy cảm + quy trình (gitignore)
 | **0.46.0** | TMS GĐ4 — App lái xe /lai-xe (offline, camera trong app, ký xác nhận) + theo dõi sự cố/xác nhận (mig 047–048) | ✓ Live |
 | **0.47.0** | Phòng Luân chuyển + Nghỉ chờ việc · Diễn biến lương trong hồ sơ NV (lương hiện tại tự cập nhật, hạn nâng lương kế tiếp nối cảnh báo cũ, in QĐ nâng lương mẫu tạm) · In/tải Excel bảng chấm công theo mẫu C01a · Danh sách chi thưởng /bonus (mig 049–050) | ✓ Live |
 | **0.48.0** | TMS GĐ2B — Sửa chữa /tms/repairs (báo giá, duyệt theo ngưỡng, cờ chống khai khống, nghiệm thu 2 bên), Phụ tùng & kho /tms/parts, push sửa chữa (mig 051–052) | ✓ Live |
+
+---
+
+## CHỐT BẢNG CHẤM CÔNG 2 BÊN + BỘ IN THANH TOÁN LƯƠNG (2026-12-19, ĐÃ áp DB 065–066, ĐÃ deploy v75.io.vn, CHƯA commit)
+
+- Luồng: BCC ngày → đơn vị + TCHC cùng xác nhận → tổng hợp công tháng → bảng lương. Bắt buộc từ tháng 2026-11.
+- Migration `065_attendance_month_close.sql`: bảng `attendance_month_close`, RPC `attendance_close_confirm` / `attendance_close_reopen`, trigger khoá `attendance_daily` và chặn ghi `salary_records` khi chưa chốt. Test rollback 22/22. Đã áp.
+- Code: `src/lib/attendanceClose.ts`, `src/lib/payrollReports.ts`, `src/components/AttendanceCloseBar.tsx`, `src/components/PayrollPrintPanel.tsx`, trang `/salary-print`.
+- Bộ in: BCC, tổng hợp công, bảng lương (từng đơn vị); ngân hàng, thuế TNCN, tổng hợp đơn vị (toàn Trung tâm). Khối lao động = ngạch 235, còn lại là khối viên chức; luôn in riêng.
+- Công thức lương mới từ 2026-11 (`src/lib/payroll202611.ts`, gọi qua `computePayrollForMonth`; tháng cũ vẫn dùng `payroll.ts`): lái xe PA 03 (hệ số loại xe, thưởng công K từ công 13), thuế 5 bậc, ăn trưa 35.000/770.000, km 1.500, bảo vệ dưới 14 công không đóng BH, lễ đi làm +300% (trạm +200%), lượt hỗ trợ/trực KT nhập ở nút Điều chỉnh.
+- Ký hiệu + quy tắc tổng hợp từ 2026-11: `src/lib/attendanceRules.ts` (thêm xĐ, NC, BV, CK, NB; VĐ của trạm); in BCC qua `src/lib/attendancePrint.ts`.
+- Migration `066_payroll_rules_2026_11.sql`: cột công mới, cấu hình lương hiệu lực 2026-11-01, ngày lễ 24/11. Đã áp cùng 065 trong một giao dịch ngày 2026-12-19.
+- Đối chiếu thực lĩnh với Sheet T11: 79/81 người khớp (sai số ≤ 1 đồng). 2 lái xe MIA (ND, NQ) lệch 35.000 đ vì Sheet nhập tay 30 công MIA, BCC là 29 M + 1 L.
+- Trang Tổng hợp công (`AttendancePage.tsx`) hiện đủ cột mới từ 2026-11; tháng cũ giữ cột cũ.
+- Còn thiếu: hồ sơ NV trên web chưa có số tài khoản, khoán ĐT/CTP của lái xe và trạm.
+- Quyền file đã sửa (CUONGDAM\HP có quyền ghi cả thư mục); `npm run build` chạy bình thường.
+- Sao lưu: `G:\Data\V75-Backup\backup.log` và `LAST_STATUS.txt` HP chỉ đọc ⇒ từ 2026-12-14 script dừng ngay sau bước dump DB (LastTaskResult 1), KHÔNG sao lưu Storage.

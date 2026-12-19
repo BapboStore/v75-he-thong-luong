@@ -1600,6 +1600,8 @@ export async function refreshDriverMatch(
   const FIELDS: Array<keyof AttendanceDriver> = [
     's600', 'xe_4_7', 'xe_16_29', 'cong_mia', 'nhan_cong',
     'cong_cho', 'so_km', 'cong_t7cn', 'ngoai_gio', 'le_tet_di_lam', 'le_tet_hoc_phep',
+    // Cột thêm ở migration 066
+    'cong_bv', 'cong_tg', 'phep', 'k47_vuot', 'k1629_vuot',
   ]
   const TOL = 0.001
 
@@ -2230,6 +2232,32 @@ export async function listDailyAttendance(employeeIds: string[], from: string, t
     out.push(...((data ?? []) as AttendanceDailyRow[]))
   }
   return out
+}
+
+// ─── Chốt bảng chấm công tháng giữa đơn vị và TCHC (migration 065) ───────────
+
+export interface AttendanceMonthClose {
+  department_id: string; month_year: string
+  unit_by: string | null; unit_at: string | null; unit_note: string | null
+  tchc_by: string | null; tchc_at: string | null
+  reopen_reason: string | null
+}
+
+export async function getAttendanceClose(department_id: string, month_year: string): Promise<AttendanceMonthClose | null> {
+  const { data, error } = await supabase.from('attendance_month_close').select('*')
+    .eq('department_id', department_id).eq('month_year', month_year).maybeSingle()
+  if (error) throw error
+  return data as AttendanceMonthClose | null
+}
+
+export async function confirmAttendanceClose(dept: string, month: string, side: 'unit' | 'tchc', note?: string): Promise<void> {
+  const { error } = await supabase.rpc('attendance_close_confirm', { p_dept: dept, p_month: month, p_side: side, p_note: note ?? null })
+  if (error) throw error
+}
+
+export async function reopenAttendanceClose(dept: string, month: string, reason: string): Promise<void> {
+  const { error } = await supabase.rpc('attendance_close_reopen', { p_dept: dept, p_month: month, p_reason: reason })
+  if (error) throw error
 }
 
 /** Lưu các ô công ngày đã thay đổi (upsert theo NV + ngày, chia chunk). */
